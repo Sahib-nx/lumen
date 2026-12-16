@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/Sahib-nx/lumen/compare/v1.1.1...v1.2.0) (2026-12-16)
+
+### Features
+
+* firebase auth, data model and onboarding ([74937d5](https://github.com/Sahib-nx/lumen/commit/74937d54843c121d9f8087faea53e0eb93897091))
+
 ## [1.1.1](https://github.com/Sahib-nx/lumen/compare/v1.1.0...v1.1.1) (2026-12-16)
 
 ### Bug Fixes
