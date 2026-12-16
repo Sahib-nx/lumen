@@ -1,3 +1,9 @@
+## [1.6.2](https://github.com/Sahib-nx/lumen/compare/v1.6.1...v1.6.2) (2026-12-16)
+
+### Bug Fixes
+
+* use react-native-skia in ItemDetailPane ([6e483a6](https://github.com/Sahib-nx/lumen/commit/6e483a6b669d629ddb0b62cd50ca417a5b115ff2))
+
 ## [1.6.1](https://github.com/Sahib-nx/lumen/compare/v1.6.0...v1.6.1) (2026-12-16)
 
 ### Bug Fixes
