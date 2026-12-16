@@ -39,7 +39,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           imageWidth: 76,
         },
       ],
-      'expo-build-properties',
+      [
+        'expo-build-properties',
+        {
+          android: {
+            kotlinVersion: '2.4.0',
+          },
+        },
+      ],
       '@react-native-firebase/app',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
