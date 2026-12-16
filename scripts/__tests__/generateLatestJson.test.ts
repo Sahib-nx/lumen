@@ -1,5 +1,13 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { buildLatestManifest, extractLatestChangelogNotes } = require('../generate-latest-json.mjs');
+const { execFileSync } = require('node:child_process');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require('node:fs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const os = require('node:os');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const path = require('node:path');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { buildLatestManifest, extractLatestChangelogNotes } = require('../latestManifest.js');
 
 describe('generate-latest-json helper', () => {
   const sampleChangelog = [
@@ -43,5 +51,31 @@ describe('generate-latest-json helper', () => {
     });
     expect(manifest.versionCode).toBe(20000);
     expect(manifest.minSupportedVersionCode).toBe(20000);
+  });
+
+  it('runs generate-latest-json.mjs cleanly as an ES module CLI script', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-latest-'));
+    const outputFile = path.join(tempDir, 'latest.json');
+    try {
+      execFileSync(
+        process.execPath,
+        [
+          path.resolve(process.cwd(), 'scripts/generate-latest-json.mjs'),
+          '--version',
+          '1.5.2',
+          '--apk-url',
+          'https://example.com/lumen-v1.5.2.apk',
+          '--output',
+          outputFile,
+        ],
+        { encoding: 'utf8' }
+      );
+      const written = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
+      expect(written.version).toBe('1.5.2');
+      expect(written.versionCode).toBe(10502);
+      expect(written.minSupportedVersionCode).toBe(10000);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });
