@@ -1,4 +1,4 @@
-import { useFont } from '@shopify/react-native-skia';
+import { useFont } from 'react-native-skia';
 import { TrendingDown, TrendingUp } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { CartesianChart, Line } from 'victory-native';

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useFont } from '@shopify/react-native-skia';
+import { useFont } from 'react-native-skia';
 import { Sparkles } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { Bar, CartesianChart } from 'victory-native';
