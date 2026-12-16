@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useFont } from '@shopify/react-native-skia';
+import { useFont } from 'react-native-skia';
 import { GitMerge, Store, TrendingDown, TrendingUp } from 'lucide-react-native';
 import { CartesianChart, Line } from 'victory-native';
 
