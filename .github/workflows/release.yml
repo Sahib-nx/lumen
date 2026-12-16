@@ -89,8 +89,12 @@ jobs:
             exit 1
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > lumen-release.keystore
-          if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore verification failed. Check ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, and KEY_ALIAS secrets."
+          if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" >/dev/null; then
+            echo "::error::Failed to open keystore. Check ANDROID_KEYSTORE_BASE64 (valid keystore file) and KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
+            echo "::error::Keystore opened, but KEY_ALIAS was not found in the keystore."
             exit 1
           fi
 
