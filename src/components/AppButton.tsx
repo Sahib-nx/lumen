@@ -123,10 +123,11 @@ export function AppButton({
           : { backgroundColor: 'transparent' };
 
   return (
-    <Animated.View style={[fullWidth ? styles.fullWidth : undefined, shakeStyle]}>
+    <Animated.View style={[styles.wrap, fullWidth ? styles.fullWidth : undefined, shakeStyle]}>
       <PressableScale
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityRole="button"
+        containerStyle={fullWidth ? styles.fullWidth : undefined}
         disabled={isDisabled}
         onLayout={handleLayout}
         onPress={onPress}
@@ -134,7 +135,7 @@ export function AppButton({
           styles.base,
           {
             borderRadius: theme.radius.button,
-            minWidth: fullWidth ? undefined : lockedWidth,
+            minWidth: !fullWidth && state !== 'idle' ? lockedWidth : undefined,
             width: fullWidth ? '100%' : undefined,
           },
           containerColors,
@@ -150,6 +151,7 @@ export function AppButton({
                 <Check size={18} color={textColor} strokeWidth={2} />
                 <Text
                   maxFontSizeMultiplier={2}
+                  numberOfLines={2}
                   style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}
                 >
                   {successLabel}
@@ -157,9 +159,16 @@ export function AppButton({
               </>
             ) : (
               <>
-                {state === 'error' ? <AlertCircle size={18} color={textColor} strokeWidth={1.75} /> : icon}
+                {state === 'error' ? (
+                  <View style={styles.iconSlot}>
+                    <AlertCircle size={18} color={textColor} strokeWidth={1.75} />
+                  </View>
+                ) : icon ? (
+                  <View style={styles.iconSlot}>{icon}</View>
+                ) : null}
                 <Text
                   maxFontSizeMultiplier={2}
+                  numberOfLines={2}
                   style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}
                 >
                   {label}
@@ -192,10 +201,12 @@ export function AppButton({
 }
 
 const styles = StyleSheet.create({
+  wrap: { flexShrink: 1, maxWidth: '100%', minWidth: 0 },
   fullWidth: { width: '100%' },
-  base: { minHeight: 50, overflow: 'hidden', justifyContent: 'center' },
-  standardFill: { minHeight: 50, paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  innerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  label: { fontSize: 15, letterSpacing: 0.1 },
+  base: { minHeight: 50, maxWidth: '100%', minWidth: 0, overflow: 'hidden', justifyContent: 'center' },
+  standardFill: { minHeight: 50, paddingHorizontal: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  innerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, flexShrink: 1, maxWidth: '100%' },
+  iconSlot: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  label: { fontSize: 15, letterSpacing: 0.1, flexShrink: 1, textAlign: 'center' },
   errorText: { marginTop: 6, fontSize: 12, lineHeight: 16 },
 });

@@ -132,7 +132,7 @@ function ReceiptScannerContent() {
   }, []);
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale accessibilityLabel="Close scanner" onPress={() => router.back()} style={styles.backBtn}>
@@ -158,17 +158,19 @@ function ReceiptScannerContent() {
           <GeminiPrivacyNoticeCard title="Before scanning receipts" />
         ) : (
           <View style={[styles.layout, isTablet ? styles.tabletLayout : undefined]}>
-          <ScanCapturePane
-            cameraRef={cameraRef}
-            onCapture={() => void handleCapture()}
-            onPickGallery={() => void handlePickGallery()}
-            onRequestPermission={() => void requestPermission()}
-            permissionGranted={Boolean(permission?.granted)}
-            previewUri={previewUri}
-            scanning={scanning}
-          />
+          <View style={[styles.resultCol, isTablet ? styles.tabletCol : undefined]}>
+            <ScanCapturePane
+              cameraRef={cameraRef}
+              onCapture={() => void handleCapture()}
+              onPickGallery={() => void handlePickGallery()}
+              onRequestPermission={() => void requestPermission()}
+              permissionGranted={Boolean(permission?.granted)}
+              previewUri={previewUri}
+              scanning={scanning}
+            />
+          </View>
 
-          <View style={styles.resultCol}>
+          <View style={[styles.resultCol, isTablet ? styles.tabletCol : undefined]}>
             {scanError ? (
               <Card style={styles.errorCard}>
                 <Text style={{ color: theme.colors.danger, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 15 }}>
@@ -227,7 +229,8 @@ const styles = StyleSheet.create({
   tabletContent: { paddingHorizontal: 28, maxWidth: 1080, width: '100%', alignSelf: 'center' },
   layout: { gap: 16 },
   tabletLayout: { flexDirection: 'row', alignItems: 'flex-start' },
-  resultCol: { flex: 1 },
+  resultCol: { minWidth: 0, gap: 12 },
+  tabletCol: { flex: 1, minWidth: 0 },
   errorCard: { gap: 12 },
   errorActions: { flexDirection: 'row', gap: 10 },
 });

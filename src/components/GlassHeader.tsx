@@ -31,7 +31,7 @@ export function GlassHeader({ title, subtitle, leftAction, rightAction }: GlassH
         <View style={styles.centerSlot}>
           {subtitle ? (
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               style={[
                 styles.subtitle,
                 {
@@ -44,6 +44,8 @@ export function GlassHeader({ title, subtitle, leftAction, rightAction }: GlassH
             </Text>
           ) : null}
           <Text
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
             numberOfLines={1}
             style={[
               styles.title,
@@ -76,16 +78,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   leftSlot: {
-    minWidth: 48,
+    minWidth: 44,
     alignItems: 'flex-start',
     justifyContent: 'center',
   },
   centerSlot: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   rightSlot: {
-    minWidth: 48,
     alignItems: 'flex-end',
     justifyContent: 'center',
   },

@@ -86,7 +86,7 @@ function UdhaarContent() {
   };
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale

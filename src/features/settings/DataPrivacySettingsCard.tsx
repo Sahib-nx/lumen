@@ -112,6 +112,7 @@ export function DataPrivacySettingsCard() {
         <View style={styles.flex}>
           <AppButton
             accessibilityLabel="Export transactions as CSV"
+            fullWidth
             icon={<FileSpreadsheet color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
             label="Export CSV"
             onPress={() => void handleExportCsv()}
@@ -123,6 +124,7 @@ export function DataPrivacySettingsCard() {
         <View style={styles.flex}>
           <AppButton
             accessibilityLabel="Export PDF statement"
+            fullWidth
             icon={<FileText color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
             label="Export PDF"
             onPress={() => void handleExportPdf()}
@@ -187,7 +189,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 16 },
   subtitle: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
   exportRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   sheetStack: { gap: 12 },
   warnText: { fontSize: 13, lineHeight: 20 },
 });

@@ -54,7 +54,7 @@ function RecurringScreenContent() {
   };
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale
@@ -127,7 +127,7 @@ function RecurringScreenContent() {
                     </View>
                     <View style={styles.meta}>
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.name,
                           { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold },
@@ -136,7 +136,7 @@ function RecurringScreenContent() {
                         {item.name}
                       </Text>
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.sub,
                           { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
@@ -214,13 +214,13 @@ const styles = StyleSheet.create({
   },
   scroll: { padding: 16, gap: 14, paddingBottom: 32, maxWidth: 760, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: 12 },
-  rowTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  emojiBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  emoji: { fontSize: 19 },
-  meta: { flex: 1, gap: 2 },
+  rowTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  emojiBox: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  emoji: { fontSize: 18 },
+  meta: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 15 },
-  sub: { fontSize: 12 },
-  amount: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  sub: { fontSize: 12, lineHeight: 16 },
+  amount: { fontSize: 15, fontVariant: ['tabular-nums'], flexShrink: 0 },
   pauseBtn: {
     width: 36,
     height: 36,

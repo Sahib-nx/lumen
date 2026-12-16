@@ -134,7 +134,7 @@ function PurchaseCheckContent() {
       : theme.colors.textPrimary;
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale
@@ -156,7 +156,7 @@ function PurchaseCheckContent() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.grid, isTablet ? styles.tabletGrid : undefined]}>
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             <Card>
               <View style={styles.cardHeader}>
                 <Calculator size={18} color={theme.colors.primary} strokeWidth={1.75} />
@@ -224,7 +224,7 @@ function PurchaseCheckContent() {
             </Card>
           </View>
 
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             {priceMinor > 0 ? (
               <>
                 <View
@@ -369,7 +369,8 @@ const styles = StyleSheet.create({
   tabletScroll: { maxWidth: 1040, width: '100%', alignSelf: 'center', paddingHorizontal: 28 },
   grid: { gap: 14 },
   tabletGrid: { flexDirection: 'row', alignItems: 'flex-start' },
-  col: { flex: 1, gap: 14 },
+  col: { gap: 14, minWidth: 0 },
+  tabletCol: { flex: 1, minWidth: 0 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   cardTitle: { fontSize: 16 },
   formStack: { gap: 12 },

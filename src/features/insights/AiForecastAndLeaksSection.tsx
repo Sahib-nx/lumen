@@ -54,13 +54,15 @@ export function AiForecastAndLeaksSection({
             </Text>
           </View>
           {hasGeminiKey ? (
-            <AppButton
-              label={weeklySummary.source === 'ai' ? 'Refresh' : 'Ask Luma'}
-              onPress={onRefreshWeekly}
-              state={weeklyLoading ? 'loading' : 'idle'}
-              style={styles.inlineBtn}
-              variant="ghost"
-            />
+            <View style={styles.inlineBtnWrap}>
+              <AppButton
+                label={weeklySummary.source === 'ai' ? 'Refresh' : 'Ask Luma'}
+                onPress={onRefreshWeekly}
+                state={weeklyLoading ? 'loading' : 'idle'}
+                style={styles.inlineBtn}
+                variant="ghost"
+              />
+            </View>
           ) : null}
         </View>
         {weeklyError ? (
@@ -203,14 +205,16 @@ const styles = StyleSheet.create({
   stack: { gap: 12 },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
     gap: 8,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 },
   aiDot: { width: 8, height: 8, borderRadius: 4 },
-  cardTitle: { fontSize: 14 },
+  cardTitle: { fontSize: 14, flexShrink: 1 },
+  inlineBtnWrap: { flexShrink: 0 },
   inlineBtn: { minHeight: 36, paddingHorizontal: 10 },
   tabularFigure: { fontSize: 15, fontVariant: ['tabular-nums'] },
   errorText: { fontSize: 12, marginBottom: 4 },

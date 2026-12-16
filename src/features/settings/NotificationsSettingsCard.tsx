@@ -212,6 +212,7 @@ export function NotificationsSettingsCard() {
       <View style={styles.actions}>
         <View style={styles.flex}>
           <AppButton
+            fullWidth
             label={config.enabled ? 'Update Time' : 'Enable Pulse'}
             onPress={handleSaveTime}
             state={saveState}
@@ -221,6 +222,7 @@ export function NotificationsSettingsCard() {
         </View>
         <View style={styles.flex}>
           <AppButton
+            fullWidth
             icon={<Send color={theme.colors.textPrimary} size={15} strokeWidth={1.75} />}
             label="Test Pulse"
             onPress={() => void handleSendTest()}
@@ -262,5 +264,5 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   actions: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
 });

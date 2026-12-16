@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, CheckCircle2, ClipboardPaste, Eye, EyeOff, KeyRound, Sparkles, Trash2 } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, CheckCircle2, ClipboardPaste, Eye, EyeOff, KeyRound, Sparkles, Trash2 } from 'lucide-react-native';
 
 import {
   AppButton,
@@ -119,7 +119,10 @@ function ConnectGeminiContent() {
   }, []);
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'padding' : undefined} style={styles.flex}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'android' ? 'padding' : undefined}
+      style={[styles.flex, { backgroundColor: theme.colors.bg }]}
+    >
       <GlassHeader
         leftAction={
           <PressableScale accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backBtn}>
@@ -192,7 +195,11 @@ function ConnectGeminiContent() {
 
           {testFeedback ? (
             <View style={[styles.feedbackBox, { backgroundColor: testFeedback.ok ? theme.colors.primarySoft : theme.colors.coralSoft, borderColor: testFeedback.ok ? theme.colors.primary : theme.colors.coral }]}>
-              <CheckCircle2 size={16} color={testFeedback.ok ? theme.colors.primary : theme.colors.coral} strokeWidth={1.75} />
+              {testFeedback.ok ? (
+                <CheckCircle2 size={16} color={theme.colors.primary} strokeWidth={1.75} />
+              ) : (
+                <AlertCircle size={16} color={theme.colors.coral} strokeWidth={1.75} />
+              )}
               <Text style={{ flex: 1, fontSize: 13, color: testFeedback.ok ? theme.colors.primary : theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium }}>
                 {testFeedback.text}
               </Text>
@@ -201,10 +208,10 @@ function ConnectGeminiContent() {
 
           <View style={styles.btnRow}>
             <View style={styles.halfBtn}>
-              <AppButton label="Test key" onPress={handleTest} onResetState={() => setTestState('idle')} state={testState} successLabel="Valid" variant="secondary" />
+              <AppButton fullWidth label="Test key" onPress={handleTest} onResetState={() => setTestState('idle')} state={testState} successLabel="Valid" variant="secondary" />
             </View>
             <View style={styles.halfBtn}>
-              <AppButton errorMessage={saveError} label="Save" onPress={handleSave} onResetState={() => setSaveState('idle')} state={saveState} successLabel="Saved" variant="primary" />
+              <AppButton errorMessage={saveError} fullWidth label="Save" onPress={handleSave} onResetState={() => setSaveState('idle')} state={saveState} successLabel="Saved" variant="primary" />
             </View>
           </View>
 
@@ -242,13 +249,13 @@ const styles = StyleSheet.create({
   aiDot: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   aiTitle: { fontSize: 16 },
   aiCopy: { fontSize: 13, lineHeight: 19 },
-  keyHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 },
-  keyHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  fieldTitle: { fontSize: 16 },
+  keyHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
+  keyHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  fieldTitle: { fontSize: 16, flexShrink: 1 },
   pasteBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
   eyeBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   feedbackBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12 },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  halfBtn: { flex: 1 },
+  halfBtn: { flex: 1, minWidth: 0 },
   removeWrap: { marginTop: 12 },
 });

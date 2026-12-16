@@ -71,7 +71,7 @@ export function MagicLogPreviewCard({
         </View>
         <View style={styles.cardMeta}>
           <Text
-            numberOfLines={1}
+            numberOfLines={2}
             style={[
               styles.headline,
               { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold },
@@ -209,14 +209,14 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   emojiBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 20 },
-  cardMeta: { flex: 1, gap: 2 },
+  cardMeta: { flex: 1, minWidth: 0, gap: 2 },
   headline: { fontSize: 14 },
   subline: { fontSize: 12 },
-  iconAction: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  iconAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   editor: { gap: 10, paddingTop: 4 },
-  typeRow: { flexDirection: 'row', gap: 8 },
+  typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   twoCol: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
-  amountCol: { width: 112 },
+  flex: { flex: 1, minWidth: 0 },
+  amountCol: { width: 104 },
   chipsRow: { gap: 8 },
 });

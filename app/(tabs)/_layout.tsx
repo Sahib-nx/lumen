@@ -5,8 +5,10 @@ import { Tabs, useRouter } from 'expo-router';
 import { GlassNavRail } from '@/components/GlassNavRail';
 import { GlassTabBar } from '@/components/GlassTabBar';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
+  const { theme } = useTheme();
   const { isTablet } = useBreakpoint();
   const router = useRouter();
   const [activeRoute, setActiveRoute] = useState('index');
@@ -30,7 +32,12 @@ export default function TabsLayout() {
   );
 
   return (
-    <View style={[styles.root, { flexDirection: isTablet ? 'row' : 'column' }]}>
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: theme.colors.bg, flexDirection: isTablet ? 'row' : 'column' },
+      ]}
+    >
       {isTablet ? (
         <GlassNavRail activeRouteName={activeRoute} onSelectRoute={handleSelectRailRoute} />
       ) : null}
@@ -51,7 +58,7 @@ export default function TabsLayout() {
           screenOptions={{
             lazy: true,
             headerShown: false,
-            sceneStyle: { backgroundColor: 'transparent' },
+            sceneStyle: { backgroundColor: theme.colors.bg },
           }}
           tabBar={(props) => (isTablet ? null : <GlassTabBar {...props} />)}
         >

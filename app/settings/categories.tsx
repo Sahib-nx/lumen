@@ -101,7 +101,7 @@ function CategoriesScreenContent() {
   }, [categories.length, color, editing, emoji, name]);
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale accessibilityLabel="Go back" onPress={() => router.back()} style={styles.headerBtn}>

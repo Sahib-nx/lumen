@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -83,6 +83,7 @@ function CoachScreenContent() {
           onChunk: (partial) => updateMessage(coachId, { text: partial, streaming: true }, false),
         });
         updateMessage(coachId, { text: finalReply, streaming: false }, true);
+        setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
         void hapticSuccess();
       } catch (error: unknown) {
         void hapticError();
@@ -93,6 +94,16 @@ function CoachScreenContent() {
     },
     [appendMessage, budgets, categories, profile, sending, updateMessage]
   );
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      const timer = setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [messages]);
 
   const handleRetry = useCallback(
     (failedCoachId: string) => {
@@ -118,7 +129,10 @@ function CoachScreenContent() {
   const keyExtractor = useCallback((item: CoachMessage) => item.id, []);
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'padding' : undefined} style={styles.flex}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'android' ? 'padding' : undefined}
+      style={[styles.flex, { backgroundColor: theme.colors.bg }]}
+    >
       <GlassHeader
         rightAction={
           messages.length > 0 ? (
@@ -186,7 +200,7 @@ function CoachScreenContent() {
                 ? 'Connect Gemini key above to chat…'
                 : !privacyAck
                   ? 'Confirm privacy notice above to chat…'
-                  : 'Ask anything about your spending…'
+                  : 'Ask about your spending…'
             }
             placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"

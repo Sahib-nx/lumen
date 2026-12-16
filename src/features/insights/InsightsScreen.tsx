@@ -25,7 +25,7 @@ export default function InsightsScreen() {
   const { items: recurringItems } = useRecurringItems();
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         rightAction={
           <View style={styles.monthSwitcher}>
@@ -69,7 +69,7 @@ export default function InsightsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.grid, isTablet ? styles.tabletGrid : undefined]}>
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             <SpendingChartsCard
               comparison={ctrl.comparison}
               currency={ctrl.currency}
@@ -82,7 +82,7 @@ export default function InsightsScreen() {
             />
           </View>
 
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             <AiForecastAndLeaksSection
               currency={ctrl.currency}
               forecast={ctrl.forecast}
@@ -158,7 +158,8 @@ const styles = StyleSheet.create({
   tabletScroll: { paddingHorizontal: 28, maxWidth: 1120, width: '100%', alignSelf: 'center' },
   grid: { gap: 14 },
   tabletGrid: { flexDirection: 'row', alignItems: 'flex-start' },
-  col: { flex: 1, gap: 14 },
+  col: { gap: 14, minWidth: 0 },
+  tabletCol: { flex: 1, minWidth: 0 },
   toolsRow: { flexDirection: 'row', gap: 10 },
-  toolBtnWrap: { flex: 1 },
+  toolBtnWrap: { flex: 1, minWidth: 0 },
 });

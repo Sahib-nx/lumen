@@ -327,17 +327,14 @@ export function PriceBookScreen() {
           visible={Boolean(selectedItem)}
         >
           {selectedItem ? (
-            <ScrollView
-              contentContainerStyle={styles.sheetScroll}
-              showsVerticalScrollIndicator={false}
-            >
+            <View style={styles.sheetScroll}>
               <ItemDetailPane
                 allItems={items}
                 currency={currency}
                 item={selectedItem}
                 onMerged={handleMerged}
               />
-            </ScrollView>
+            </View>
           ) : null}
         </BottomSheet>
       ) : null}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useRouter } from 'expo-router';
-import { BookOpenCheck, CalendarHeart, ChevronRight, Flame, Plus, Receipt, Scale, Sparkles } from 'lucide-react-native';
+import { BookOpen, BookOpenCheck, CalendarHeart, ChevronRight, Flame, Plus, Receipt, Scale, Sparkles } from 'lucide-react-native';
 
 import {
   BottomSheet,
@@ -140,7 +140,7 @@ function HomeTabContent() {
   const recentRows = transactions.slice(0, 5);
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         rightAction={
           <View style={styles.headerRight}>
@@ -265,6 +265,7 @@ function HomeTabContent() {
         <View style={styles.toolsRow}>
           <PressableScale
             accessibilityLabel="Open Should I buy this"
+            containerStyle={styles.toolCardWrap}
             onPress={() => router.push('/purchase-check')}
             style={[
               styles.toolCard,
@@ -294,6 +295,7 @@ function HomeTabContent() {
 
           <PressableScale
             accessibilityLabel="Open Season Planner"
+            containerStyle={styles.toolCardWrap}
             onPress={() => router.push('/season-planner')}
             style={[
               styles.toolCard,
@@ -323,6 +325,7 @@ function HomeTabContent() {
 
           <PressableScale
             accessibilityLabel="Open Udhaar Book"
+            containerStyle={styles.toolCardWrap}
             onPress={() => router.push('/udhaar')}
             style={[
               styles.toolCard,
@@ -349,6 +352,36 @@ function HomeTabContent() {
               </Text>
             </View>
           </PressableScale>
+
+          <PressableScale
+            accessibilityLabel="Open My Price Book"
+            containerStyle={styles.toolCardWrap}
+            onPress={() => router.push('/price-book')}
+            style={[
+              styles.toolCard,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radius.card,
+              },
+            ]}
+          >
+            <BookOpen size={17} color={theme.colors.primary} strokeWidth={1.75} />
+            <View style={styles.toolMeta}>
+              <Text
+                numberOfLines={1}
+                style={[styles.toolTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}
+              >
+                Price Book
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.toolSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}
+              >
+                Track item prices
+              </Text>
+            </View>
+          </PressableScale>
         </View>
 
         {!summaryLoading ? (
@@ -364,7 +397,7 @@ function HomeTabContent() {
         ) : null}
 
         <View style={[styles.grid, isTablet ? styles.tabletGrid : undefined]}>
-          <View style={styles.gridCol}>
+          <View style={[styles.gridCol, isTablet ? styles.tabletGridCol : undefined]}>
             <TopCategoriesCard
               budgets={budgets}
               byCategory={summary.byCategory}
@@ -374,7 +407,7 @@ function HomeTabContent() {
             />
           </View>
 
-          <View style={styles.gridCol}>
+          <View style={[styles.gridCol, isTablet ? styles.tabletGridCol : undefined]}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
                 Recent Transactions
@@ -481,12 +514,13 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scrollContent: { padding: 16, gap: 16, paddingBottom: 96 },
+  scrollContent: { padding: 16, gap: 16, paddingBottom: 112 },
   tabletScroll: { paddingHorizontal: 28, maxWidth: 1080, width: '100%', alignSelf: 'center' },
   skeletonCol: { padding: 14, gap: 10 },
   grid: { gap: 16 },
   tabletGrid: { flexDirection: 'row', alignItems: 'flex-start' },
-  gridCol: { flex: 1 },
+  gridCol: { minWidth: 0 },
+  tabletGridCol: { flex: 1, minWidth: 0 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, paddingHorizontal: 2 },
   sectionTitle: { fontSize: 16 },
   seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, justifyContent: 'center' },
@@ -496,17 +530,17 @@ const styles = StyleSheet.create({
   streakPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   streakText: { fontSize: 12, fontVariant: ['tabular-nums'] },
   toolsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  toolCardWrap: { flexGrow: 1, flexBasis: '46%', minWidth: 136 },
   toolCard: {
-    flexGrow: 1,
-    flexBasis: '47%',
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     borderWidth: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 12,
   },
-  toolMeta: { flex: 1, gap: 1 },
+  toolMeta: { flex: 1, minWidth: 0, gap: 1 },
   toolTitle: { fontSize: 13 },
   toolSub: { fontSize: 11 },
 });

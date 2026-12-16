@@ -68,7 +68,7 @@ export default function SettingsScreen() {
   }, []);
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader rightAction={<SyncingDot visible={hasPendingWrites} />} subtitle="Preferences & Account" title="Settings" />
       <OfflinePill />
 
@@ -84,6 +84,7 @@ export default function SettingsScreen() {
             {authUser?.email ?? 'Signed in'} · Currency: {profile?.currency ?? 'INR'}
           </Text>
           <AppButton
+            fullWidth
             icon={<LogOut size={16} color="#EAF2F0" strokeWidth={1.75} />}
             label="Sign Out"
             onPress={handleSignOut}

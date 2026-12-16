@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { G, Path, Rect } from 'react-native-svg';
 
 import { useTheme } from '@/theme';
 
@@ -50,18 +50,10 @@ export function LumenMark({ size = 40, withTile = true, variant = 'auto' }: Lume
       {withTile && !isMono ? (
         <Rect fill={tileColor} height={108} rx={26} width={108} x={0} y={0} />
       ) : null}
-      <Path
-        d={L_PATH_108}
-        fill={lFill}
-        origin="54, 54"
-        scale={scale}
-      />
-      <Path
-        d={SPARK_PATH_108}
-        fill={sparkFill}
-        origin="54, 54"
-        scale={scale}
-      />
+      <G transform={`translate(54, 54) scale(${scale}) translate(-54, -54)`}>
+        <Path d={L_PATH_108} fill={lFill} />
+        <Path d={SPARK_PATH_108} fill={sparkFill} />
+      </G>
     </Svg>
   );
 }

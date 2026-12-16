@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -112,39 +113,48 @@ export function BottomSheet({ visible, onClose, title, children }: BottomSheetPr
 
   return (
     <Modal transparent visible={rendered} animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <GestureHandlerRootView style={styles.root}>
+      <GestureHandlerRootView pointerEvents={visible ? 'auto' : 'none'} style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
         </Animated.View>
 
-        <GestureDetector gesture={panGesture}>
-          <Animated.View
-            style={[
-              styles.sheet,
-              sheetStyle,
-              {
-                paddingBottom: Math.max(insets.bottom, 20) + 12,
-                backgroundColor: theme.colors.sheetBg,
-                borderColor: theme.colors.border,
-              },
-            ]}
-          >
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.textMuted }]} />
+        <Animated.View
+          style={[
+            styles.sheet,
+            sheetStyle,
+            {
+              paddingBottom: Math.max(insets.bottom, 20) + 12,
+              backgroundColor: theme.colors.sheetBg,
+              borderColor: theme.colors.border,
+            },
+          ]}
+        >
+          <GestureDetector gesture={panGesture}>
+            <View>
+              <View style={styles.handleWrap}>
+                <View style={[styles.handle, { backgroundColor: theme.colors.textMuted }]} />
+              </View>
+              {title ? (
+                <Text
+                  style={[
+                    styles.title,
+                    { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
+                  ]}
+                >
+                  {title}
+                </Text>
+              ) : null}
             </View>
-            {title ? (
-              <Text
-                style={[
-                  styles.title,
-                  { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
-                ]}
-              >
-                {title}
-              </Text>
-            ) : null}
-            <View style={styles.content}>{children}</View>
-          </Animated.View>
-        </GestureDetector>
+          </GestureDetector>
+          <ScrollView
+            bounces={false}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+        </Animated.View>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -163,6 +173,7 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 640,
+    maxHeight: '88%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,

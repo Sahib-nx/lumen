@@ -23,7 +23,7 @@ function GalleryContent() {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         leftAction={
           <PressableScale
@@ -53,10 +53,10 @@ function GalleryContent() {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={[styles.columns, isTablet ? styles.tabletColumns : undefined]}>
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             <GalleryOverviewSection onOpenSheet={() => setSheetOpen(true)} />
           </View>
-          <View style={styles.col}>
+          <View style={[styles.col, isTablet ? styles.tabletCol : undefined]}>
             <GalleryInputsSection />
           </View>
         </View>
@@ -120,7 +120,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   col: {
+    minWidth: 0,
+  },
+  tabletCol: {
     flex: 1,
+    minWidth: 0,
   },
   sheetText: {
     fontSize: 14,

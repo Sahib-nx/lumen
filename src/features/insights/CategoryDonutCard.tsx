@@ -1,5 +1,5 @@
 import { PieChart } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Pie, PolarChart } from 'victory-native';
 
 import { Card } from '@/components';
@@ -14,6 +14,8 @@ export function CategoryDonutCard({
   hasSpending: boolean;
 }) {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const stackVertical = width < 400;
 
   return (
     <Card>
@@ -39,8 +41,8 @@ export function CategoryDonutCard({
           </Text>
         </View>
       ) : (
-        <View style={styles.donutLayout}>
-          <View style={styles.donutBox}>
+        <View style={[styles.donutLayout, stackVertical ? styles.donutLayoutStacked : undefined]}>
+          <View style={[styles.donutBox, stackVertical ? styles.donutBoxSmall : undefined]}>
             <PolarChart
               colorKey="color"
               data={slices.slice(0, 6)}
@@ -51,7 +53,7 @@ export function CategoryDonutCard({
             </PolarChart>
           </View>
 
-          <View style={styles.legendList}>
+          <View style={[styles.legendList, stackVertical ? styles.legendListStacked : undefined]}>
             {slices.slice(0, 5).map((slice) => (
               <View key={slice.categoryId} style={styles.legendRow}>
                 <View style={styles.legendLeft}>
@@ -86,8 +88,11 @@ export function CategoryDonutCard({
 const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, marginBottom: 12 },
   donutLayout: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  donutLayoutStacked: { flexDirection: 'column', alignItems: 'center', gap: 14 },
   donutBox: { width: 150, height: 150 },
-  legendList: { flex: 1, gap: 8 },
+  donutBoxSmall: { width: 132, height: 132 },
+  legendList: { flex: 1, minWidth: 0, gap: 8 },
+  legendListStacked: { flex: 0, width: '100%' },
   legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   legendLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   swatch: { width: 8, height: 8, borderRadius: 4 },

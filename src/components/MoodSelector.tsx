@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/theme';
 import { Chip } from './Chip';
@@ -34,11 +34,7 @@ export function MoodSelector({
       >
         {label}
       </Text>
-      <ScrollView
-        contentContainerStyle={styles.row}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-      >
+      <View style={styles.row}>
         {MOOD_OPTIONS.map((opt) => {
           const selected = value === opt.id;
           return (
@@ -51,7 +47,7 @@ export function MoodSelector({
             />
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -64,6 +60,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     paddingVertical: 2,
   },

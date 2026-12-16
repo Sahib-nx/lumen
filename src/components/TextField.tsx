@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -56,8 +57,8 @@ export function TextField({
 
   const labelStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: interpolate(floatProgress.value, [0, 1], [10, -8]) },
-      { scale: interpolate(floatProgress.value, [0, 1], [1, 0.8]) },
+      { translateY: interpolate(floatProgress.value, [0, 1], [13, 0]) },
+      { scale: interpolate(floatProgress.value, [0, 1], [1, 0.78]) },
     ],
   }));
 
@@ -104,6 +105,7 @@ export function TextField({
         <View style={styles.inputColumn}>
           <Animated.Text
             numberOfLines={1}
+            pointerEvents="none"
             style={[
               styles.label,
               labelStyle,
@@ -123,6 +125,7 @@ export function TextField({
             selectionColor={theme.colors.accent}
             style={[
               styles.input,
+              Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as never) : undefined,
               {
                 color: theme.colors.textPrimary,
                 fontFamily: theme.fontFamilies.uiRegular,
@@ -130,6 +133,7 @@ export function TextField({
             ]}
             value={value}
             {...rest}
+            placeholder={isFloating ? rest.placeholder : undefined}
           />
         </View>
         {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
@@ -161,33 +165,37 @@ export function TextField({
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
+    minWidth: 0,
   },
   container: {
-    minHeight: 60,
+    minHeight: 58,
     borderWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingTop: 18,
+    paddingBottom: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   inputColumn: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   label: {
     position: 'absolute',
     left: 0,
-    top: 4,
+    right: 0,
+    top: -12,
     fontSize: 15,
     transformOrigin: 'left top',
   },
   input: {
     fontSize: 16,
-    paddingTop: 10,
-    paddingBottom: 0,
-    minHeight: 30,
+    paddingTop: 4,
+    paddingBottom: 2,
+    minHeight: 28,
+    minWidth: 0,
   },
   rightSlot: {
     minWidth: 48,

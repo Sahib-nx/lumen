@@ -138,7 +138,7 @@ export function ScanCapturePane({
 }
 
 const styles = StyleSheet.create({
-  col: { flex: 1, gap: 12 },
+  col: { gap: 12, minWidth: 0 },
   cameraFrame: { height: 320, borderRadius: 24, borderWidth: 1, overflow: 'hidden' },
   camera: { flex: 1 },
   permBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   scanBeamWrap: { position: 'absolute', top: 12, left: 0, right: 0 },
   scanBeam: { height: 4 },
   scanningBadge: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
-  captureControls: { flexDirection: 'row', gap: 10 },
-  galleryWrap: { flex: 1 },
-  shutterWrap: { flex: 2 },
+  captureControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  galleryWrap: { flex: 1, minWidth: 112 },
+  shutterWrap: { flex: 2, minWidth: 140 },
 });

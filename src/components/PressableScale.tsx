@@ -28,6 +28,7 @@ const DEFAULT_HIT_SLOP: Insets = { top: 6, bottom: 6, left: 6, right: 6 };
 export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
   haptic?: 'light' | 'selection' | 'none';
   scaleTo?: number;
   enforceMinTouchTarget?: boolean;
@@ -36,6 +37,7 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
 export function PressableScale({
   children,
   style,
+  containerStyle,
   haptic = 'light',
   scaleTo = 0.96,
   enforceMinTouchTarget = true,
@@ -80,7 +82,7 @@ export function PressableScale({
   );
 
   return (
-    <Animated.View style={animatedStyle}>
+    <Animated.View style={[styles.container, containerStyle, animatedStyle]}>
       <Pressable
         disabled={disabled}
         hitSlop={hitSlop ?? DEFAULT_HIT_SLOP}
@@ -100,6 +102,11 @@ export function PressableScale({
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flexShrink: 1,
+    maxWidth: '100%',
+    minWidth: 0,
+  },
   minTarget: {
     minHeight: 48,
     minWidth: 48,

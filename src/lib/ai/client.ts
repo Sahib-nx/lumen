@@ -103,17 +103,12 @@ export async function testGeminiApiKey(candidateKey: string): Promise<void> {
   await assertDeviceOnline();
 
   const model = getSelectedGeminiModel();
-  try {
-    await withTimeout(
-      postGeminiGenerate(trimmed, model, {
-        contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
-        generationConfig: { maxOutputTokens: 8 },
-      }),
-      AI_TIMEOUT_MS
-    );
-  } catch (error: unknown) {
-    throw mapToAiServiceError(error);
-  }
+  await executeWithBackoff(() =>
+    postGeminiGenerate(trimmed, model, {
+      contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+      generationConfig: { maxOutputTokens: 8 },
+    })
+  );
 }
 
 export interface StructuredAiRequest<T> {

@@ -12,7 +12,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'Lumen',
     slug: 'lumen',
     version,
-    platforms: ['android'],
+    platforms: ['android', 'web'],
     orientation: 'default',
     icon: './assets/images/icon.png',
     scheme: 'lumen',

@@ -177,7 +177,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
             editable={!busy}
             onChangeText={setInputText}
             onSubmitEditing={() => void submitNaturalLog(inputText, 'text')}
-            placeholder={`Ask Luma to log: “Biryani ${currency.symbol}240 yesterday”`}
+            placeholder={`Log: “Chai ${currency.symbol}180 cash”`}
             placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
             style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}

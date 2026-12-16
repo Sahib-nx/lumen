@@ -112,7 +112,7 @@ export default function ActivityScreen() {
   const hasActiveFilter = filters.type !== 'all' || Boolean(filters.categoryId) || filters.rangePreset !== 'month';
 
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <GlassHeader
         rightAction={
           <View style={styles.headerRight}>

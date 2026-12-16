@@ -1,13 +1,12 @@
 import { useCallback, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react-native';
-import Animated, { FadeInUp, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
+import { hapticError, hapticLight, hapticSelection, hapticSuccess } from '@/lib/haptics';
 import { useToastStore } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
-import { PressableScale } from './PressableScale';
 
 export function ToastHost() {
   const { theme } = useTheme();
@@ -37,6 +36,7 @@ export function ToastHost() {
     if (!current) {
       return;
     }
+    void hapticSelection();
     current.onAction?.();
     dismiss();
   }, [current, dismiss]);
@@ -60,10 +60,13 @@ export function ToastHost() {
           : Info;
 
   return (
-    <View pointerEvents="box-none" style={[styles.host, { top: insets.top + 12 }]}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.host, { bottom: Math.max(insets.bottom, 16) + 76 }]}
+    >
       <Animated.View
-        entering={reducedMotion ? undefined : FadeInUp.springify().damping(18)}
-        exiting={reducedMotion ? undefined : FadeOutUp.duration(180)}
+        entering={reducedMotion ? undefined : FadeInDown.springify().damping(18)}
+        exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
         style={[
           styles.toast,
           !theme.isDark ? theme.shadows.subtleCard : undefined,
@@ -85,7 +88,13 @@ export function ToastHost() {
           {current.message}
         </Text>
         {current.actionLabel ? (
-          <PressableScale haptic="selection" onPress={handleAction} style={styles.actionBtn}>
+          <Pressable
+            accessibilityLabel={current.actionLabel}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={handleAction}
+            style={styles.actionBtn}
+          >
             <Text
               style={[
                 styles.actionLabel,
@@ -94,16 +103,17 @@ export function ToastHost() {
             >
               {current.actionLabel}
             </Text>
-          </PressableScale>
+          </Pressable>
         ) : null}
-        <PressableScale
+        <Pressable
           accessibilityLabel="Dismiss notification"
-          haptic="light"
+          accessibilityRole="button"
+          hitSlop={8}
           onPress={dismiss}
           style={styles.closeBtn}
         >
           <X size={16} color={theme.colors.textSecondary} strokeWidth={1.75} />
-        </PressableScale>
+        </Pressable>
       </Animated.View>
     </View>
   );
