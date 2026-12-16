@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/Sahib-nx/lumen/compare/v1.0.0...v1.0.1) (2026-12-16)
+
+### Bug Fixes
+
+* **android:** set Kotlin version to 2.4.0 for React Native Firebase ([20a3599](https://github.com/Sahib-nx/lumen/commit/20a3599bd87034a4b6c1f65897fee6d87b6cb34f))
+
 ## 1.0.0 (2026-12-16)
 
 ### Features
