@@ -1,3 +1,9 @@
+## [1.6.3](https://github.com/Sahib-nx/lumen/compare/v1.6.2...v1.6.3) (2026-12-16)
+
+### Bug Fixes
+
+* ui ([1adcae9](https://github.com/Sahib-nx/lumen/commit/1adcae9d89229b6d7dcd4d5a16e53f13c020bd75))
+
 ## [1.6.2](https://github.com/Sahib-nx/lumen/compare/v1.6.1...v1.6.2) (2026-12-16)
 
 ### Bug Fixes
