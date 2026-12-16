@@ -6,10 +6,15 @@ import {
   type AppCheck,
 } from '@react-native-firebase/app-check';
 import { getAuth, type Auth } from '@react-native-firebase/auth';
-import { getFirestore, type Firestore } from '@react-native-firebase/firestore';
+import {
+  initializeFirestore,
+  type Firestore,
+} from '@react-native-firebase/firestore';
 
 import type { AppEnv } from '../env';
 import { getFirebaseRuntimeConfig, type FirebaseRuntimeConfig } from './config';
+
+const FIRESTORE_CACHE_BYTES = 50 * 1024 * 1024; // 50 MB sensible offline cache
 
 export interface FirebaseServices {
   app: ReactNativeFirebase.FirebaseApp;
@@ -24,7 +29,7 @@ let cachedServices: FirebaseServices | null = null;
 
 /**
  * Initializes native React Native Firebase services (backed by google-services.json),
- * App Check, Auth, Firestore, and Firebase AI Logic once per app lifecycle.
+ * App Check, Auth, Firestore (with explicit 50 MB offline persistence), and Firebase AI Logic.
  */
 export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
   if (cachedServices) {
@@ -54,7 +59,10 @@ export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
   });
 
   const auth = getAuth(app);
-  const firestore = getFirestore(app);
+  const firestore = initializeFirestore(app, {
+    persistence: true,
+    cacheSizeBytes: FIRESTORE_CACHE_BYTES,
+  });
   const ai = getAI(app, { backend: new GoogleAIBackend() });
 
   cachedServices = {
@@ -69,9 +77,13 @@ export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
   return cachedServices;
 }
 
-/**
- * Returns initialized Firebase services, or null if not yet initialized.
- */
 export function getFirebaseServices(): FirebaseServices | null {
+  return cachedServices;
+}
+
+export function requireFirebaseServices(): FirebaseServices {
+  if (!cachedServices) {
+    throw new Error('Firebase services are not initialized yet.');
+  }
   return cachedServices;
 }

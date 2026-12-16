@@ -77,6 +77,18 @@ Configure these under **Settings → Secrets and variables → Actions**:
 - `EXPO_PUBLIC_GEMINI_MODEL` *(optional)* — Gemini model name (defaults to `gemini-2.5-flash`)
 - `EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN` *(optional)* — App Check debug token for dev builds
 
+## Firestore Rules & Indexes
+
+Deploy or paste [firestore.rules](firestore.rules) and [firestore.indexes.json](firestore.indexes.json) to your Firebase project:
+
+- **Firebase CLI:**
+  ```bash
+  firebase deploy --only firestore:rules,firestore:indexes
+  ```
+- **Firebase Console:**
+  1. Open **Firestore Database → Rules**, paste the contents of `firestore.rules`, and click **Publish**.
+  2. Open **Firestore Database → Indexes**, add the composite indexes defined in `firestore.indexes.json` (or click the index creation link logged by Firestore if prompted).
+
 ## Where to Download the APK
 
 - **GitHub Releases (recommended):** Open the repository's **Releases** page, pick a release tag (such as `v1.0.0`), and download `lumen-v<version>.apk` from **Assets**.

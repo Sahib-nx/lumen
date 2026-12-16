@@ -1,0 +1,109 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCurrency(currency) {
+      return currency in ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD'];
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && isValidCurrency(request.resource.data.currency)
+        && request.resource.data.monthlyIncome is number
+        && request.resource.data.monthlyIncome >= 0
+        && request.resource.data.onboardingDone is bool;
+      allow delete: if isOwner(userId);
+
+      match /categories/{categoryId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 50
+          && request.resource.data.emoji is string
+          && request.resource.data.emoji.size() > 0
+          && request.resource.data.emoji.size() <= 16
+          && request.resource.data.color is string
+          && request.resource.data.color.size() > 0
+          && request.resource.data.isDefault is bool;
+        allow delete: if isOwner(userId) && resource.data.isDefault == false;
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.type in ['expense', 'income']
+          && request.resource.data.source in ['manual', 'text', 'voice', 'receipt']
+          && request.resource.data.categoryId is string
+          && request.resource.data.categoryId.size() > 0
+          && request.resource.data.merchant is string
+          && request.resource.data.merchant.size() <= 120
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.date is timestamp
+          && (!('mood' in request.resource.data) || request.resource.data.mood is string);
+        allow delete: if isOwner(userId);
+      }
+
+      match /budgets/{budgetId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.categoryId is string
+          && request.resource.data.categoryId.size() > 0
+          && request.resource.data.month is string
+          && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+          && request.resource.data.limit is number
+          && request.resource.data.limit > 0;
+        allow delete: if isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.emoji is string
+          && request.resource.data.emoji.size() > 0
+          && request.resource.data.target is number
+          && request.resource.data.target > 0
+          && request.resource.data.saved is number
+          && request.resource.data.saved >= 0
+          && (!('deadline' in request.resource.data) || request.resource.data.deadline == null || request.resource.data.deadline is timestamp);
+        allow delete: if isOwner(userId);
+      }
+
+      match /summaries/{monthId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && monthId.matches('^[0-9]{4}-[0-9]{2}$')
+          && (!('totalSpent' in request.resource.data) || (request.resource.data.totalSpent is number && request.resource.data.totalSpent >= 0))
+          && (!('totalIncome' in request.resource.data) || (request.resource.data.totalIncome is number && request.resource.data.totalIncome >= 0))
+          && (!('byCategory' in request.resource.data) || request.resource.data.byCategory is map);
+        allow delete: if isOwner(userId);
+      }
+
+      match /merchantMemory/{merchantKey} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.categoryId is string
+          && request.resource.data.categoryId.size() > 0;
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

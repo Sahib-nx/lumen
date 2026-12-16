@@ -17,5 +17,6 @@ export { PressableScale, type PressableScaleProps } from './PressableScale';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';
 export { Skeleton, type SkeletonProps } from './Skeleton';
 export { SplashFadeOverlay, type SplashFadeOverlayProps } from './SplashFadeOverlay';
+export { SyncingDot, type SyncingDotProps } from './SyncingDot';
 export { TextField, type TextFieldProps } from './TextField';
 export { ToastHost } from './Toast';

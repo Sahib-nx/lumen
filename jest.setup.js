@@ -29,3 +29,20 @@ jest.mock('react-native-mmkv', () => {
     },
   };
 });
+
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  statusCodes: {
+    SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED',
+    IN_PROGRESS: 'IN_PROGRESS',
+    PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE',
+  },
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(),
+    signIn: jest.fn(),
+    signOut: jest.fn(),
+  },
+  isCancelledResponse: jest.fn(() => false),
+  isSuccessResponse: jest.fn(() => false),
+  isErrorWithCode: jest.fn(() => false),
+}));

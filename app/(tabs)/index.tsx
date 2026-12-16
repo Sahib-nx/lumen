@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Sparkles } from 'lucide-react-native';
@@ -14,50 +14,80 @@ import {
   PressableScale,
   ProgressRing,
   Skeleton,
+  SyncingDot,
 } from '@/components';
+import { useBudgets } from '@/features/budgets/api';
+import { useCategories } from '@/features/categories/api';
+import { useProfile } from '@/features/profile/api';
+import { addTransaction, useSummary } from '@/features/transactions/api';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { showToast } from '@/lib/toastStore';
+import { fromMinorUnits, getMonthKey } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
+import { CURRENCY_MAP } from '@/types/finance';
 
 function HomeTabContent() {
   const { theme } = useTheme();
   const { isTablet } = useBreakpoint();
   const router = useRouter();
-  const [selectedQuick, setSelectedQuick] = useState<'today' | 'week' | 'month'>('today');
+  const currentMonth = useMemo(() => getMonthKey(), []);
 
-  const handleOpenGallery = useCallback(() => {
-    router.push('/dev/gallery');
-  }, [router]);
+  const { profile, loading: profileLoading, hasPendingWrites: profileSyncing } = useProfile();
+  const { summary, hasPendingWrites: summarySyncing } = useSummary(currentMonth);
+  const { budgets } = useBudgets(currentMonth);
+  const { categories } = useCategories();
 
-  const handlePreviewToast = useCallback(() => {
-    showToast({
-      message: 'Nice — ₹240 logged for lunch 🍔',
-      variant: 'success',
-      actionLabel: 'Undo',
-      onAction: () => showToast({ message: 'Removed lunch entry', variant: 'info' }),
+  const currencyMeta = CURRENCY_MAP[profile?.currency ?? 'INR'];
+  const overallBudget = budgets.find((item) => item.categoryId === 'overall');
+  const budgetMajor = overallBudget
+    ? fromMinorUnits(overallBudget.limit, currencyMeta.minorMultiplier)
+    : 0;
+  const spentMajor = fromMinorUnits(summary.totalSpent, currencyMeta.minorMultiplier);
+  const remainingMajor = Math.max(0, budgetMajor - spentMajor);
+  const progress = budgetMajor > 0 ? Math.min(1, spentMajor / budgetMajor) : 0;
+
+  const handleQuickDemoLog = useCallback(() => {
+    const sampleMinor = 240 * currencyMeta.minorMultiplier;
+    addTransaction({
+      amount: sampleMinor,
+      type: 'expense',
+      categoryId: 'food',
+      merchant: 'Lunch Spot',
+      note: 'Quick sample expense',
+      date: new Date(),
+      source: 'manual',
     });
-  }, []);
+    showToast({
+      message: `Nice — ${currencyMeta.symbol}240 logged for lunch 🍔`,
+      variant: 'success',
+    });
+  }, [currencyMeta.minorMultiplier, currencyMeta.symbol]);
+
+  const greetingName = profile?.name?.split(' ')[0] ?? 'there';
 
   return (
     <View style={styles.flex}>
       <GlassHeader
-        subtitle="Good morning, Sahib"
+        subtitle={`Good day, ${greetingName}`}
         title="Lumen"
         rightAction={
-          <PressableScale
-            accessibilityLabel="Open UI gallery"
-            onPress={handleOpenGallery}
-            style={[
-              styles.galleryBtn,
-              {
-                backgroundColor: theme.colors.glassElevated,
-                borderColor: theme.colors.glassBorder,
-                borderRadius: theme.radius.chip,
-              },
-            ]}
-          >
-            <Sparkles size={18} color={theme.colors.accent} strokeWidth={1.75} />
-          </PressableScale>
+          <View style={styles.headerActions}>
+            <SyncingDot visible={profileSyncing || summarySyncing} />
+            <PressableScale
+              accessibilityLabel="Open UI gallery"
+              onPress={() => router.push('/dev/gallery')}
+              style={[
+                styles.galleryBtn,
+                {
+                  backgroundColor: theme.colors.glassElevated,
+                  borderColor: theme.colors.glassBorder,
+                  borderRadius: theme.radius.chip,
+                },
+              ]}
+            >
+              <Sparkles size={18} color={theme.colors.accent} strokeWidth={1.75} />
+            </PressableScale>
+          </View>
         }
       />
 
@@ -71,57 +101,61 @@ function HomeTabContent() {
         showsVerticalScrollIndicator={false}
       >
         <Card variant="hero" style={styles.heroCard}>
-          <View style={styles.heroRow}>
-            <View style={styles.heroNumbers}>
-              <Text
-                style={[
-                  styles.eyebrow,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
-                ]}
-              >
-                SAFE TO SPEND TODAY
-              </Text>
-              <AnimatedNumber value={1850} />
-              <Text
-                style={[
-                  styles.microCopy,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
-                ]}
-              >
-                ₹18,420 of ₹28,000 monthly budget remaining
-              </Text>
+          {profileLoading ? (
+            <View style={styles.heroSkeleton}>
+              <Skeleton borderRadius={12} height={16} width="45%" />
+              <Skeleton borderRadius={16} height={46} width="60%" />
+              <Skeleton borderRadius={12} height={14} width="75%" />
             </View>
-            <ProgressRing centerLabel="66%" centerSublabel="Budget" progress={0.66} size={96} />
-          </View>
+          ) : (
+            <View style={styles.heroRow}>
+              <View style={styles.heroNumbers}>
+                <Text
+                  style={[
+                    styles.eyebrow,
+                    { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                  ]}
+                >
+                  {budgetMajor > 0 ? 'REMAINING THIS MONTH' : 'SPENT THIS MONTH'}
+                </Text>
+                <AnimatedNumber
+                  prefix={currencyMeta.symbol}
+                  value={budgetMajor > 0 ? Math.round(remainingMajor) : Math.round(spentMajor)}
+                />
+                <Text
+                  style={[
+                    styles.microCopy,
+                    { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
+                  ]}
+                >
+                  {budgetMajor > 0
+                    ? `${currencyMeta.symbol}${Math.round(spentMajor).toLocaleString()} spent of ${currencyMeta.symbol}${Math.round(budgetMajor).toLocaleString()} budget`
+                    : `${categories.length} categories synced offline`}
+                </Text>
+              </View>
+              <ProgressRing
+                centerLabel={`${Math.round(progress * 100)}%`}
+                centerSublabel="Used"
+                progress={progress}
+                size={96}
+              />
+            </View>
+          )}
 
           <View style={styles.heroActions}>
             <AppButton
               icon={<Sparkles size={16} color="#F5F7FF" strokeWidth={1.75} />}
-              label="Preview AI Toast"
-              onPress={handlePreviewToast}
+              label={`Test Log ${currencyMeta.symbol}240`}
+              onPress={handleQuickDemoLog}
               variant="primary"
             />
-            <AppButton label="UI Gallery" onPress={handleOpenGallery} variant="secondary" />
+            <AppButton
+              label="UI Gallery"
+              onPress={() => router.push('/dev/gallery')}
+              variant="secondary"
+            />
           </View>
         </Card>
-
-        <View style={styles.chipsRow}>
-          <Chip
-            label="Today"
-            onPress={() => setSelectedQuick('today')}
-            selected={selectedQuick === 'today'}
-          />
-          <Chip
-            label="This Week"
-            onPress={() => setSelectedQuick('week')}
-            selected={selectedQuick === 'week'}
-          />
-          <Chip
-            label="This Month"
-            onPress={() => setSelectedQuick('month')}
-            selected={selectedQuick === 'month'}
-          />
-        </View>
 
         <Card>
           <Text
@@ -130,18 +164,11 @@ function HomeTabContent() {
               { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold },
             ]}
           >
-            Recent Activity (Phase 2)
+            Seeded Categories ({categories.length})
           </Text>
-          <View style={styles.skeletonList}>
-            {[0, 1, 2].map((item) => (
-              <View key={item} style={styles.skeletonRow}>
-                <Skeleton borderRadius={12} height={40} width={40} />
-                <View style={styles.skeletonLines}>
-                  <Skeleton borderRadius={8} height={14} width="62%" />
-                  <Skeleton borderRadius={8} height={12} width="38%" />
-                </View>
-                <Skeleton borderRadius={8} height={16} width={64} />
-              </View>
+          <View style={styles.chipsRow}>
+            {categories.slice(0, 6).map((cat) => (
+              <Chip key={cat.id} emoji={cat.emoji} label={cat.name} />
             ))}
           </View>
         </Card>
@@ -159,9 +186,8 @@ export default function HomeTab() {
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
+  flex: { flex: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   galleryBtn: {
     minHeight: 48,
     minWidth: 48,
@@ -169,63 +195,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollContent: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 32,
-  },
-  tabletScrollContent: {
-    paddingHorizontal: 28,
-    maxWidth: 920,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  heroCard: {
-    width: '100%',
-  },
-  heroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  heroNumbers: {
-    flex: 1,
-    gap: 6,
-  },
-  eyebrow: {
-    fontSize: 12,
-    letterSpacing: 0.8,
-  },
-  microCopy: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  heroActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 18,
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    marginBottom: 14,
-  },
-  skeletonList: {
-    gap: 14,
-  },
-  skeletonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  skeletonLines: {
-    flex: 1,
-    gap: 6,
-  },
+  scrollContent: { padding: 16, gap: 16, paddingBottom: 32 },
+  tabletScrollContent: { paddingHorizontal: 28, maxWidth: 920, width: '100%', alignSelf: 'center' },
+  heroCard: { width: '100%' },
+  heroSkeleton: { gap: 10 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  heroNumbers: { flex: 1, gap: 6 },
+  eyebrow: { fontSize: 12, letterSpacing: 0.8 },
+  microCopy: { fontSize: 13, lineHeight: 18 },
+  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 18 },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sectionTitle: { fontSize: 16, marginBottom: 12 },
 });
