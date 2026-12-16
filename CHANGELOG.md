@@ -1,3 +1,9 @@
+## [1.5.1](https://github.com/Sahib-nx/lumen/compare/v1.5.0...v1.5.1) (2026-12-16)
+
+### Bug Fixes
+
+* **ci:** handle empty optional Firebase secrets ([96b75d1](https://github.com/Sahib-nx/lumen/commit/96b75d14bd99daba809f4164e11e7c48a87c7a27))
+
 ## [1.5.0](https://github.com/Sahib-nx/lumen/compare/v1.4.0...v1.5.0) (2026-12-16)
 
 ### Features
