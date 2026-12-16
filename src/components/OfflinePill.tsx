@@ -37,17 +37,17 @@ export function OfflinePill({ forceVisible = false }: OfflinePillProps) {
         style={[
           styles.pill,
           {
-            backgroundColor: 'rgba(251, 191, 36, 0.16)',
-            borderColor: 'rgba(251, 191, 36, 0.42)',
+            backgroundColor: theme.colors.surfaceSecondary,
+            borderColor: theme.colors.border,
             borderRadius: theme.radius.chip,
           },
         ]}
       >
-        <WifiOff size={14} color={theme.colors.warning} strokeWidth={1.75} />
+        <WifiOff size={14} color={theme.colors.textSecondary} strokeWidth={1.75} />
         <Text
           style={[
             styles.text,
-            { color: theme.colors.warning, fontFamily: theme.fontFamilies.uiSemiBold },
+            { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiSemiBold },
           ]}
         >
           Offline — changes will sync

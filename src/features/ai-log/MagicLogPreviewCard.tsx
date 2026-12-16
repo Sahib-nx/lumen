@@ -4,7 +4,7 @@ import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
 
 import { Chip, PressableScale, TextField } from '@/components';
 import type { AiExtractedExpense } from '@/lib/ai';
-import { formatCurrencyAmount, hexToRgba, toMinorUnits } from '@/lib/utils/date';
+import { formatCurrencyAmount, toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { Category, CurrencyMeta } from '@/types/finance';
 
@@ -49,19 +49,14 @@ export function MagicLogPreviewCard({
       style={[
         styles.card,
         {
-          backgroundColor: theme.colors.glassElevated,
-          borderColor: theme.colors.glassBorder,
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
           borderRadius: theme.radius.card,
         },
       ]}
     >
       <View style={styles.cardTop}>
-        <View
-          style={[
-            styles.emojiBox,
-            { backgroundColor: hexToRgba(cat?.color ?? theme.colors.primary, 0.16) },
-          ]}
-        >
+        <View style={[styles.emojiBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
           <Text style={styles.emoji}>{cat?.emoji ?? '✨'}</Text>
         </View>
         <View style={styles.cardMeta}>

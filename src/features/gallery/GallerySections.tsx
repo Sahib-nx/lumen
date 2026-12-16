@@ -106,7 +106,7 @@ export function GalleryOverviewSection({ onOpenSheet }: { onOpenSheet: () => voi
         </Text>
         <View style={styles.stackTight}>
           <AppButton
-            icon={<Sparkles size={16} color="#F5F7FF" strokeWidth={1.75} />}
+            icon={<Sparkles size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
             label="Save Expense (Async)"
             onPress={triggerAsyncCycle}
             onResetState={() => setAsyncState('idle')}
@@ -150,12 +150,12 @@ export function GalleryOverviewSection({ onOpenSheet }: { onOpenSheet: () => voi
         </View>
         <View style={styles.categoryPreviewRow}>
           {[
-            { emoji: '🍔', bg: 'rgba(251, 191, 36, 0.15)', title: 'Lunch' },
-            { emoji: '⚡', bg: 'rgba(124, 92, 255, 0.15)', title: 'Utilities' },
-            { emoji: '✈️', bg: 'rgba(34, 211, 238, 0.15)', title: 'Travel' },
+            { emoji: '🍔', title: 'Lunch' },
+            { emoji: '⚡', title: 'Utilities' },
+            { emoji: '✈️', title: 'Travel' },
           ].map((item) => (
             <View key={item.title} style={styles.categoryItem}>
-              <View style={[styles.categoryIconBox, { backgroundColor: item.bg }]}>
+              <View style={[styles.categoryIconBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
                 <Text style={styles.categoryEmoji}>{item.emoji}</Text>
               </View>
               <Text style={{ color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium, fontSize: 12 }}>

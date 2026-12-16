@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <View style={styles.container}>
         <Card style={styles.card}>
           <View style={styles.iconWrap}>
-            <AlertTriangle size={24} color="#F87171" strokeWidth={1.75} />
+            <AlertTriangle size={24} color="#B93A34" strokeWidth={1.75} />
           </View>
           <Text style={styles.title}>
             {this.props.routeName ? `${this.props.routeName} hit a snag` : 'Something went wrong'}
@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0820',
+    backgroundColor: '#0F1F1E',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -67,13 +67,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
-    color: '#F5F7FF',
+    color: '#EAF2F0',
     fontSize: 20,
     fontWeight: '700',
     marginBottom: 8,
   },
   message: {
-    color: '#A7AEDB',
+    color: '#9AB2AE',
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 16,

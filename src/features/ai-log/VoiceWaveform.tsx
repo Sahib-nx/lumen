@@ -68,7 +68,7 @@ export function VoiceWaveform({ active, volumeNormalized }: VoiceWaveformProps) 
       {Array.from({ length: BAR_COUNT }).map((_, index) => (
         <WaveBar
           key={index}
-          color={index % 2 === 0 ? theme.colors.accent : theme.colors.primary}
+          color={index % 2 === 0 ? theme.colors.aiYellow : theme.colors.primary}
           index={index}
           level={level}
         />

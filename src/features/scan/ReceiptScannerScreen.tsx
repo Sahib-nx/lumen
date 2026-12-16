@@ -166,7 +166,7 @@ function ReceiptScannerContent() {
                   {lastCompressed ? (
                     <View style={styles.flex}>
                       <AppButton
-                        icon={<RotateCcw size={16} color="#F5F7FF" strokeWidth={1.75} />}
+                        icon={<RotateCcw size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
                         label="Retry Scan"
                         onPress={() => void runOcr(lastCompressed.base64, lastCompressed.mimeType)}
                       />

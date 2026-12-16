@@ -48,7 +48,7 @@ export function TypingDots() {
   return (
     <View style={styles.row}>
       {[0, 1, 2].map((index) => (
-        <Dot key={index} color={theme.colors.accent} index={index} reduced={reducedMotion} />
+        <Dot key={index} color={theme.colors.aiYellow} index={index} reduced={reducedMotion} />
       ))}
     </View>
   );

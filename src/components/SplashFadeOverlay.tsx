@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Sparkles } from 'lucide-react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -10,11 +8,15 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { useTheme } from '@/theme';
+import { LumenMark } from './LumenLogo';
+
 export interface SplashFadeOverlayProps {
   ready: boolean;
 }
 
 export function SplashFadeOverlay({ ready }: SplashFadeOverlayProps) {
+  const { theme } = useTheme();
   const reducedMotion = useReducedMotion();
   const [visible, setVisible] = useState(true);
   const opacity = useSharedValue(1);
@@ -29,7 +31,7 @@ export function SplashFadeOverlay({ ready }: SplashFadeOverlayProps) {
       return () => clearTimeout(timer);
     }
 
-    opacity.value = withTiming(0, { duration: 420 }, (finished) => {
+    opacity.value = withTiming(0, { duration: 280 }, (finished) => {
       if (finished) {
         runOnJS(setVisible)(false);
       }
@@ -46,60 +48,49 @@ export function SplashFadeOverlay({ ready }: SplashFadeOverlayProps) {
   }
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.overlay, animatedStyle]}>
-      <LinearGradient
-        colors={['#7C5CFF', '#22D3EE']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.logoTile}
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        styles.overlay,
+        { backgroundColor: theme.colors.bg },
+        animatedStyle,
+      ]}
+    >
+      <LumenMark size={76} withTile />
+      <Text
+        style={[
+          styles.wordmark,
+          { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
+        ]}
       >
-        <Sparkles size={34} color="#F5F7FF" strokeWidth={1.75} />
-      </LinearGradient>
-      <Text style={styles.wordmark}>Lumen</Text>
-      <View style={styles.taglinePill}>
-        <Text style={styles.tagline}>Zero-effort finance</Text>
-      </View>
+        Lumen
+      </Text>
+      <Text
+        style={[
+          styles.tagline,
+          { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+        ]}
+      >
+        Personal finance, clarified
+      </Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#0B0820',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 999,
-    gap: 14,
-  },
-  logoTile: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#7C5CFF',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.45,
-    shadowRadius: 20,
-    elevation: 12,
+    gap: 12,
   },
   wordmark: {
-    color: '#F5F7FF',
-    fontSize: 36,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  taglinePill: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(255,255,255,0.10)',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    fontSize: 30,
+    letterSpacing: -0.7,
+    marginTop: 4,
   },
   tagline: {
-    color: '#A7AEDB',
     fontSize: 13,
   },
 });

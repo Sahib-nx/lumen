@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Canvas, Path, Skia, SweepGradient, vec } from '@shopify/react-native-skia';
+import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { Easing, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { getHealthRingColors } from '@/lib/utils/formatters';
@@ -12,7 +12,7 @@ export interface ProgressRingProps {
   progress: number;
   size?: number;
   strokeWidth?: number;
-  colorMode?: 'gradient' | 'health';
+  colorMode?: 'brand' | 'health';
   centerLabel?: string;
   centerSublabel?: string;
   children?: ReactNode;
@@ -22,7 +22,7 @@ export function ProgressRing({
   progress,
   size = 112,
   strokeWidth = 10,
-  colorMode = 'gradient',
+  colorMode = 'brand',
   centerLabel,
   centerSublabel,
   children,
@@ -39,13 +39,12 @@ export function ProgressRing({
     }
     animatedEnd.set(
       withTiming(clamped, {
-        duration: 750,
+        duration: 600,
         easing: Easing.out(Easing.cubic),
       })
     );
   }, [animatedEnd, clamped, reducedMotion]);
 
-  const center = size / 2;
   const radius = (size - strokeWidth) / 2;
 
   const ringPath = useMemo(() => {
@@ -63,31 +62,31 @@ export function ProgressRing({
       .detach();
   }, [radius, strokeWidth]);
 
-  const sweepColors =
-    colorMode === 'health'
-      ? [...getHealthRingColors(progress, theme.colors)]
-      : [theme.colors.gradient[0], theme.colors.gradient[1], theme.colors.gradient[0]];
+  const isOverBudget = progress > 1;
+  const ringColor =
+    colorMode === 'health' && isOverBudget
+      ? theme.colors.coral
+      : theme.colors.primary;
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
       <Canvas style={StyleSheet.absoluteFill}>
         <Path
-          color={theme.colors.glassElevated}
+          color={theme.colors.surfaceSecondary}
           path={ringPath}
           strokeCap="round"
           strokeWidth={strokeWidth}
           style="stroke"
         />
         <Path
+          color={ringColor}
           end={animatedEnd}
           path={ringPath}
           start={0}
           strokeCap="round"
           strokeWidth={strokeWidth}
           style="stroke"
-        >
-          <SweepGradient c={vec(center, center)} colors={sweepColors} />
-        </Path>
+        />
       </Canvas>
 
       <View style={styles.center}>

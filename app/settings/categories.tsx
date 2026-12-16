@@ -26,7 +26,7 @@ import { useTheme } from '@/theme';
 import type { Category } from '@/types/finance';
 
 const EMOJI_CHOICES = ['🍔', '☕', '🚕', '🛍️', '⚡', '🎬', '💊', '✈️', '🎓', '🏠', '🐾', '🎁', '💪', '🎮', '📚', '💼'];
-const COLOR_CHOICES = ['#7C5CFF', '#22D3EE', '#34D399', '#FBBF24', '#F87171', '#F472B6', '#38BDF8', '#A78BFA'];
+const COLOR_CHOICES = ['#0F5C55', '#6FC2B5', '#14302E', '#5E706D', '#2F6F68', '#3A7D76', '#B93A34', '#4B6B68'];
 
 function CategoriesScreenContent() {
   const { theme } = useTheme();
@@ -37,7 +37,7 @@ function CategoriesScreenContent() {
   const [editing, setEditing] = useState<Category | null>(null);
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🍔');
-  const [color, setColor] = useState('#7C5CFF');
+  const [color, setColor] = useState('#0F5C55');
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | undefined>(undefined);
 
@@ -45,7 +45,7 @@ function CategoriesScreenContent() {
     setEditing(null);
     setName('');
     setEmoji('✨');
-    setColor('#7C5CFF');
+    setColor('#0F5C55');
     setErrorMsg(undefined);
     setSaveState('idle');
     setSheetOpen(true);
@@ -110,7 +110,7 @@ function CategoriesScreenContent() {
         }
         rightAction={
           <PressableScale accessibilityLabel="Add category" onPress={openCreate} style={styles.headerBtn}>
-            <Plus size={20} color={theme.colors.accent} strokeWidth={1.75} />
+            <Plus size={20} color={theme.colors.primary} strokeWidth={1.75} />
           </PressableScale>
         }
         subtitle="Add, edit or reorder"
@@ -194,7 +194,7 @@ function CategoriesScreenContent() {
               onPress={() => setColor(c)}
               style={[
                 styles.colorSwatch,
-                { backgroundColor: c, borderColor: color === c ? '#F5F7FF' : 'transparent' },
+                { backgroundColor: c, borderColor: color === c ? theme.colors.textPrimary : 'transparent' },
               ]}
             >
               <View />

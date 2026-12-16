@@ -105,7 +105,7 @@ function OnboardingContent() {
                   styles.dot,
                   {
                     width: active ? 24 : 8,
-                    backgroundColor: active ? theme.colors.accent : theme.colors.glassElevated,
+                    backgroundColor: active ? theme.colors.primary : theme.colors.border,
                   },
                 ]}
               />

@@ -62,7 +62,7 @@ export function AmountInput({
         <Text
           style={[
             styles.currency,
-            { color: theme.colors.accent, fontFamily: theme.fontFamilies.displayBold },
+            { color: theme.colors.primary, fontFamily: theme.fontFamilies.displayBold },
           ]}
         >
           {currencySymbol}
@@ -98,8 +98,8 @@ export function AmountInput({
                     style={[
                       styles.keyButton,
                       {
-                        backgroundColor: theme.colors.glass,
-                        borderColor: theme.colors.glassBorder,
+                        backgroundColor: theme.colors.surfaceSecondary,
+                        borderColor: theme.colors.border,
                         borderRadius: theme.radius.button,
                       },
                     ]}

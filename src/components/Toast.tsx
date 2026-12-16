@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react-native';
 import Animated, { FadeInUp, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,14 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
 import { useToastStore } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
-import { useBlurTarget } from './BlurTargetContext';
 import { PressableScale } from './PressableScale';
 
 export function ToastHost() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const blurTarget = useBlurTarget();
   const current = useToastStore((state) => state.current);
   const dismiss = useToastStore((state) => state.dismiss);
 
@@ -49,13 +46,9 @@ export function ToastHost() {
   }
 
   const accentColor =
-    current.variant === 'success'
-      ? theme.colors.success
-      : current.variant === 'warning'
-        ? theme.colors.warning
-        : current.variant === 'danger'
-          ? theme.colors.danger
-          : theme.colors.accent;
+    current.variant === 'danger' || current.variant === 'warning'
+      ? theme.colors.coral
+      : theme.colors.primary;
 
   const Icon =
     current.variant === 'success'
@@ -66,8 +59,6 @@ export function ToastHost() {
           ? XCircle
           : Info;
 
-  const useAndroidBlur = Platform.OS === 'android' && Boolean(blurTarget?.current);
-
   return (
     <View pointerEvents="box-none" style={[styles.host, { top: insets.top + 12 }]}>
       <Animated.View
@@ -75,21 +66,14 @@ export function ToastHost() {
         exiting={reducedMotion ? undefined : FadeOutUp.duration(180)}
         style={[
           styles.toast,
-          theme.shadows.subtleGlass,
+          !theme.isDark ? theme.shadows.subtleCard : undefined,
           {
             borderRadius: theme.radius.button,
             borderColor: accentColor,
-            backgroundColor: theme.colors.sheetBg,
+            backgroundColor: theme.colors.surface,
           },
         ]}
       >
-        <BlurView
-          blurTarget={blurTarget ?? undefined}
-          blurMethod={useAndroidBlur ? 'dimezisBlurViewSdk31Plus' : 'none'}
-          intensity={35}
-          tint={theme.colors.blurTint}
-          style={StyleSheet.absoluteFill}
-        />
         <Icon size={20} color={accentColor} strokeWidth={1.75} />
         <Text
           numberOfLines={2}

@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme';
-import { useBlurTarget } from './BlurTargetContext';
 
 export interface GlassHeaderProps {
   title: string;
@@ -16,8 +14,6 @@ export interface GlassHeaderProps {
 export function GlassHeader({ title, subtitle, leftAction, rightAction }: GlassHeaderProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const blurTarget = useBlurTarget();
-  const useAndroidBlur = Platform.OS === 'android' && Boolean(blurTarget?.current);
 
   return (
     <View
@@ -25,20 +21,13 @@ export function GlassHeader({ title, subtitle, leftAction, rightAction }: GlassH
         styles.wrapper,
         {
           paddingTop: insets.top + 8,
-          borderBottomColor: theme.colors.glassBorder,
-          backgroundColor: theme.colors.glass,
+          borderBottomColor: theme.colors.divider,
+          backgroundColor: theme.colors.bg,
         },
       ]}
     >
-      <BlurView
-        blurTarget={blurTarget ?? undefined}
-        blurMethod={useAndroidBlur ? 'dimezisBlurViewSdk31Plus' : 'none'}
-        intensity={45}
-        tint={theme.colors.blurTint}
-        style={StyleSheet.absoluteFill}
-      />
       <View style={styles.row}>
-        <View style={styles.leftSlot}>{leftAction}</View>
+        {leftAction ? <View style={styles.leftSlot}>{leftAction}</View> : null}
         <View style={styles.centerSlot}>
           {subtitle ? (
             <Text
@@ -60,14 +49,14 @@ export function GlassHeader({ title, subtitle, leftAction, rightAction }: GlassH
               styles.title,
               {
                 color: theme.colors.textPrimary,
-                fontFamily: theme.fontFamilies.displayBold,
+                fontFamily: theme.fontFamilies.uiBold,
               },
             ]}
           >
             {title}
           </Text>
         </View>
-        <View style={styles.rightSlot}>{rightAction}</View>
+        {rightAction ? <View style={styles.rightSlot}>{rightAction}</View> : null}
       </View>
     </View>
   );
@@ -78,7 +67,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     paddingBottom: 12,
     paddingHorizontal: 16,
-    overflow: 'hidden',
   },
   row: {
     minHeight: 48,
@@ -106,7 +94,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   title: {
-    fontSize: 20,
+    fontSize: 21,
     letterSpacing: -0.4,
   },
 });

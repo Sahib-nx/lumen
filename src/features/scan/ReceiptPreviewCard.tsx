@@ -89,9 +89,11 @@ export function ReceiptPreviewCard({
   return (
     <Card style={styles.card}>
       <View style={styles.badgeRow}>
-        <Sparkles size={15} color={theme.colors.accent} strokeWidth={1.75} />
-        <Text style={[styles.badgeText, { color: theme.colors.accent, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-          Receipt extracted · {Math.round(initialData.confidence * 100)}% match
+        <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
+          <Sparkles size={12} color="#14302E" strokeWidth={2} />
+        </View>
+        <Text style={[styles.badgeText, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+          Luma receipt scan · {Math.round(initialData.confidence * 100)}% match
           {initialData.learnedFromMemory ? ' · Remembered' : ''}
         </Text>
       </View>
@@ -119,8 +121,8 @@ export function ReceiptPreviewCard({
             style={[
               styles.taxPill,
               {
-                backgroundColor: theme.colors.glassElevated,
-                borderColor: theme.colors.glassBorder,
+                backgroundColor: theme.colors.surfaceSecondary,
+                borderColor: theme.colors.border,
               },
             ]}
           >
@@ -147,7 +149,7 @@ export function ReceiptPreviewCard({
       </ScrollView>
 
       {initialData.lineItems.length > 0 ? (
-        <View style={[styles.itemsBox, { borderColor: theme.colors.glassBorder }]}>
+        <View style={[styles.itemsBox, { borderColor: theme.colors.border }]}>
           <Text style={[styles.itemsTitle, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
             Line Items ({initialData.lineItems.length})
           </Text>
@@ -184,7 +186,8 @@ export function ReceiptPreviewCard({
 
 const styles = StyleSheet.create({
   card: { gap: 12 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  aiDot: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 12 },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   flex: { flex: 1 },

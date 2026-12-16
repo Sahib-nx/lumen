@@ -28,14 +28,14 @@ export function AiBarStatusBanner({
         style={[
           styles.statusPill,
           {
-            backgroundColor: 'rgba(248, 113, 113, 0.14)',
-            borderColor: 'rgba(248, 113, 113, 0.32)',
+            backgroundColor: theme.colors.coralSoft,
+            borderColor: theme.colors.coral,
           },
         ]}
       >
         <Text
           numberOfLines={2}
-          style={[styles.statusText, { color: theme.colors.danger, fontFamily: theme.fontFamilies.uiMedium }]}
+          style={[styles.statusText, { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium }]}
         >
           {errorBanner.message}
         </Text>
@@ -60,14 +60,16 @@ export function AiBarStatusBanner({
         style={[
           styles.statusPill,
           {
-            backgroundColor: 'rgba(34, 211, 238, 0.12)',
-            borderColor: 'rgba(34, 211, 238, 0.3)',
+            backgroundColor: theme.colors.aiSurface,
+            borderColor: theme.colors.aiBorder,
           },
         ]}
       >
-        <Sparkles size={14} color={theme.colors.accent} strokeWidth={1.75} />
+        <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
+          <Sparkles size={12} color="#14302E" strokeWidth={2} />
+        </View>
         <Text style={[styles.statusText, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
-          Queued AI log ready — tap to review “{readyEntry.text}”
+          Luma queued log ready — tap to review “{readyEntry.text}”
         </Text>
       </PressableScale>
     );
@@ -87,7 +89,7 @@ export function AiBarStatusBanner({
 const styles = StyleSheet.create({
   statusPill: {
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 6,
     minHeight: 48,
@@ -95,6 +97,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  aiDot: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   statusText: { flex: 1, fontSize: 12 },
   retryBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48, paddingHorizontal: 10 },
   queueNote: { fontSize: 12, paddingHorizontal: 8 },

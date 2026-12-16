@@ -36,8 +36,8 @@ export function Chip({
         styles.chip,
         {
           borderRadius: theme.radius.chip,
-          backgroundColor: selected ? 'rgba(124, 92, 255, 0.22)' : theme.colors.glass,
-          borderColor: selected ? theme.colors.primary : theme.colors.glassBorder,
+          backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
+          borderColor: selected ? theme.colors.primary : theme.colors.border,
         },
         style,
       ]}
@@ -49,7 +49,7 @@ export function Chip({
           style={[
             styles.label,
             {
-              color: selected ? theme.colors.textPrimary : theme.colors.textSecondary,
+              color: selected ? theme.colors.primary : theme.colors.textSecondary,
               fontFamily: selected
                 ? theme.fontFamilies.uiSemiBold
                 : theme.fontFamilies.uiMedium,

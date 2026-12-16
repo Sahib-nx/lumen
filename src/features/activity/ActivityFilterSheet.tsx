@@ -60,7 +60,7 @@ export function ActivityFilterSheet({
                   rangePreset: 'month',
                 })
               }
-              style={[styles.monthBtn, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}
+              style={[styles.monthBtn, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
             >
               <ChevronLeft size={18} color={theme.colors.textPrimary} strokeWidth={1.75} />
             </PressableScale>
@@ -77,7 +77,7 @@ export function ActivityFilterSheet({
                   rangePreset: 'month',
                 })
               }
-              style={[styles.monthBtn, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}
+              style={[styles.monthBtn, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
             >
               <ChevronRight size={18} color={theme.colors.textPrimary} strokeWidth={1.75} />
             </PressableScale>

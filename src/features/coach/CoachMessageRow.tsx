@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { RotateCcw, Sparkles } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
@@ -22,16 +21,11 @@ function CoachMessageRowComponent({ message, onRetry }: CoachMessageRowProps) {
   if (isUser) {
     return (
       <View style={styles.userRow}>
-        <LinearGradient
-          colors={[theme.colors.gradient[0], theme.colors.gradient[1]]}
-          end={{ x: 1, y: 1 }}
-          start={{ x: 0, y: 0 }}
-          style={styles.userBubble}
-        >
-          <Text style={[styles.userText, { fontFamily: theme.fontFamilies.uiMedium }]}>
+        <View style={[styles.userBubble, { backgroundColor: theme.colors.primary }]}>
+          <Text style={[styles.userText, { color: theme.colors.onPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
             {message.text}
           </Text>
-        </LinearGradient>
+        </View>
       </View>
     );
   }
@@ -42,50 +36,38 @@ function CoachMessageRowComponent({ message, onRetry }: CoachMessageRowProps) {
         style={[
           styles.coachBubble,
           {
-            backgroundColor: theme.colors.glass,
-            borderColor: message.errorMessage
-              ? 'rgba(248, 113, 113, 0.35)'
-              : theme.colors.glassBorder,
+            backgroundColor: theme.colors.surface,
+            borderColor: message.errorMessage ? theme.colors.coral : theme.colors.aiBorder,
           },
         ]}
       >
         <View style={styles.coachLabelRow}>
-          <Sparkles size={13} color={theme.colors.accent} strokeWidth={1.75} />
+          <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
+            <Sparkles size={11} color="#14302E" strokeWidth={2} />
+          </View>
           <Text
             style={[
               styles.coachLabel,
-              { color: theme.colors.accent, fontFamily: theme.fontFamilies.uiSemiBold },
+              { color: theme.colors.aiText, fontFamily: theme.fontFamilies.uiBold },
             ]}
           >
-            Lumen Coach
+            LUMA COACH
           </Text>
         </View>
 
         {message.errorMessage ? (
           <View style={styles.errorBox}>
-            <Text
-              style={{
-                color: theme.colors.danger,
-                fontFamily: theme.fontFamilies.uiMedium,
-                fontSize: 13,
-              }}
-            >
+            <Text style={{ color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium, fontSize: 13 }}>
               {message.errorMessage}
             </Text>
             {onRetry ? (
               <PressableScale
                 accessibilityLabel="Retry coach prompt"
                 onPress={() => onRetry(message.id)}
-                style={[styles.retryBtn, { backgroundColor: theme.colors.glassElevated }]}
+                style={[styles.retryBtn, { backgroundColor: theme.colors.surfaceSecondary }]}
               >
                 <RotateCcw size={13} color={theme.colors.textPrimary} strokeWidth={1.75} />
-                <Text
-                  style={{
-                    color: theme.colors.textPrimary,
-                    fontFamily: theme.fontFamilies.uiSemiBold,
-                    fontSize: 12,
-                  }}
-                >
+                <Text style={{ color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 12 }}>
                   Retry
                 </Text>
               </PressableScale>
@@ -107,24 +89,25 @@ const styles = StyleSheet.create({
   userRow: { alignItems: 'flex-end', marginBottom: 12 },
   userBubble: {
     maxWidth: '82%',
-    borderRadius: 20,
-    borderBottomRightRadius: 6,
+    borderRadius: 16,
+    borderBottomRightRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 11,
   },
-  userText: { color: '#F5F7FF', fontSize: 14, lineHeight: 20 },
+  userText: { fontSize: 14, lineHeight: 20 },
   coachRow: { alignItems: 'flex-start', marginBottom: 12 },
   coachBubble: {
     maxWidth: '90%',
-    borderRadius: 22,
-    borderBottomLeftRadius: 6,
+    borderRadius: 16,
+    borderBottomLeftRadius: 4,
     borderWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 6,
+    gap: 8,
   },
-  coachLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  coachLabel: { fontSize: 11, letterSpacing: 0.3 },
+  coachLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiDot: { width: 18, height: 18, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
+  coachLabel: { fontSize: 11, letterSpacing: 0.6 },
   errorBox: { gap: 8 },
   retryBtn: {
     alignSelf: 'flex-start',

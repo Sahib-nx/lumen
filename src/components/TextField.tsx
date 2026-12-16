@@ -78,15 +78,15 @@ export function TextField({
   );
 
   const borderColor = error
-    ? theme.colors.danger
+    ? theme.colors.coral
     : focused
       ? theme.colors.primary
-      : theme.colors.glassBorder;
+      : theme.colors.border;
 
   const labelColor = error
-    ? theme.colors.danger
+    ? theme.colors.coral
     : focused
-      ? theme.colors.accent
+      ? theme.colors.primary
       : theme.colors.textSecondary;
 
   return (
@@ -96,7 +96,7 @@ export function TextField({
           styles.container,
           {
             borderColor,
-            backgroundColor: theme.colors.glass,
+            backgroundColor: theme.colors.surface,
             borderRadius: theme.radius.button,
           },
         ]}

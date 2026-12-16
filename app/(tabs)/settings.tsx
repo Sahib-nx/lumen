@@ -76,9 +76,9 @@ function SettingsTabContent() {
       <OfflinePill />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Card variant="elevated">
+        <Card variant="default">
           <View style={styles.cardHeader}>
-            <User size={20} color={theme.colors.accent} strokeWidth={1.75} />
+            <User size={20} color={theme.colors.primary} strokeWidth={1.75} />
             <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
               {profile?.name ?? authUser?.displayName ?? 'Lumen Account'}
             </Text>
@@ -87,7 +87,7 @@ function SettingsTabContent() {
             {authUser?.email ?? 'Signed in'} · Currency: {profile?.currency ?? 'INR'}
           </Text>
           <AppButton
-            icon={<LogOut size={16} color="#F5F7FF" strokeWidth={1.75} />}
+            icon={<LogOut size={16} color="#FFFFFF" strokeWidth={1.75} />}
             label="Sign Out"
             onPress={handleSignOut}
             onResetState={() => setSignOutState('idle')}
@@ -124,7 +124,7 @@ function SettingsTabContent() {
 
         <Card>
           <View style={styles.cardHeader}>
-            <Palette size={20} color={theme.colors.accent} strokeWidth={1.75} />
+            <Palette size={20} color={theme.colors.primary} strokeWidth={1.75} />
             <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
               Theme Mode
             </Text>
@@ -140,7 +140,13 @@ function SettingsTabContent() {
               return (
                 <Chip
                   key={option.mode}
-                  icon={<Icon size={15} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+                  icon={
+                    <Icon
+                      size={15}
+                      color={mode === option.mode ? theme.colors.primary : theme.colors.textSecondary}
+                      strokeWidth={1.75}
+                    />
+                  }
                   label={option.label}
                   onPress={() => setMode(option.mode)}
                   selected={mode === option.mode}
@@ -156,7 +162,7 @@ function SettingsTabContent() {
               Developer Tools
             </Text>
             <Text style={[styles.cardSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-              Inspect the Midnight Aurora Glass gallery or stress-test 1,000 transactions.
+              Inspect the Lumen component gallery or stress-test 1,000 transactions.
             </Text>
             <View style={styles.btnStack}>
               <AppButton
@@ -167,7 +173,7 @@ function SettingsTabContent() {
               />
               <AppButton
                 fullWidth
-                icon={<Database size={16} color="#F5F7FF" strokeWidth={1.75} />}
+                icon={<Database size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
                 label="Seed 1,000 Test Transactions"
                 onPress={handleSeedStress}
                 onResetState={() => setSeedState('idle')}

@@ -42,7 +42,7 @@ export function useCategories(): UseCategoriesResult {
             id: docSnap.id,
             name: typeof data.name === 'string' ? data.name : docSnap.id,
             emoji: typeof data.emoji === 'string' ? data.emoji : '✨',
-            color: typeof data.color === 'string' ? data.color : '#7C5CFF',
+            color: typeof data.color === 'string' ? data.color : '#0F5C55',
             isDefault: data.isDefault === true,
             sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : undefined,
           };
@@ -94,7 +94,7 @@ export function saveCategory(input: SaveCategoryInput): string {
   const payload: Record<string, unknown> = {
     name: trimmedName,
     emoji: input.emoji.trim() || '✨',
-    color: input.color || '#7C5CFF',
+    color: input.color || '#0F5C55',
     isDefault: input.isDefault ?? false,
   };
   if (typeof input.sortOrder === 'number') {

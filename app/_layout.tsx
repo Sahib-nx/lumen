@@ -1,17 +1,12 @@
-import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter';
-import {
-  SpaceGrotesk_500Medium,
-  SpaceGrotesk_600SemiBold,
-  SpaceGrotesk_700Bold,
-} from '@expo-google-fonts/space-grotesk';
-import { BlurTargetView } from 'expo-blur';
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -19,12 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import {
-  AuroraBackground,
-  BlurTargetProvider,
-  EnvConfigErrorScreen,
-  ToastHost,
-} from '@/components';
+import { EnvConfigErrorScreen, ToastHost } from '@/components';
 import { SplashFadeOverlay } from '@/components/SplashFadeOverlay';
 import { startAuthListener, useAuthStore } from '@/features/auth/authStore';
 import { getEnvValidation } from '@/lib/env';
@@ -37,20 +27,17 @@ function AppShell() {
   const { theme } = useTheme();
   const router = useRouter();
   const segments = useSegments();
-  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const authUser = useAuthStore((state) => state.user);
   const authInitialized = useAuthStore((state) => state.initialized);
   const onboardingDone = useAuthStore((state) => state.onboardingDone);
 
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_600SemiBold,
-    SpaceGrotesk_700Bold,
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
 
   const envValidation = useMemo(() => getEnvValidation(), []);
@@ -134,30 +121,25 @@ function AppShell() {
   }
 
   return (
-    <BlurTargetProvider value={blurTargetRef}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-      <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
-        <BlurTargetView ref={blurTargetRef} style={StyleSheet.absoluteFill}>
-          <AuroraBackground />
-        </BlurTargetView>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: 'transparent' },
-          }}
-        >
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
-          <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
-          <Stack.Screen name="settings/budgets" options={{ headerShown: false }} />
-          <Stack.Screen name="dev/gallery" options={{ headerShown: false }} />
-        </Stack>
-        <ToastHost />
-        <SplashFadeOverlay ready={appReady} />
-      </View>
-    </BlurTargetProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.colors.bg },
+        }}
+      >
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/budgets" options={{ headerShown: false }} />
+        <Stack.Screen name="dev/gallery" options={{ headerShown: false }} />
+      </Stack>
+      <ToastHost />
+      <SplashFadeOverlay ready={appReady} />
+    </View>
   );
 }
 

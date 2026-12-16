@@ -24,7 +24,7 @@ function DayStickyHeaderComponent({
     <View
       style={[
         styles.dayHeader,
-        { backgroundColor: theme.colors.bg, borderBottomColor: theme.colors.glassBorder },
+        { backgroundColor: theme.colors.bg, borderBottomColor: theme.colors.divider },
       ]}
     >
       <Text
@@ -40,7 +40,7 @@ function DayStickyHeaderComponent({
           <Text
             style={[
               styles.dayTotalText,
-              { color: theme.colors.success, fontFamily: theme.fontFamilies.displayMedium },
+              { color: theme.colors.income, fontFamily: theme.fontFamilies.uiBold },
             ]}
           >
             +{formatCurrencyAmount(totalIncomeMinor, currency.symbol, currency.minorMultiplier)}
@@ -50,7 +50,7 @@ function DayStickyHeaderComponent({
           <Text
             style={[
               styles.dayTotalText,
-              { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayMedium },
+              { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
             ]}
           >
             -{formatCurrencyAmount(totalExpenseMinor, currency.symbol, currency.minorMultiplier)}
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     borderBottomWidth: 1,
-    marginBottom: 8,
+    marginBottom: 0,
   },
   dayLabel: { fontSize: 13, letterSpacing: 0.2 },
   dayTotals: { flexDirection: 'row', gap: 10 },

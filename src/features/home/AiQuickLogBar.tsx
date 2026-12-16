@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowUp, Camera, Mic, Sparkles } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
@@ -71,7 +70,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         setInputText('');
         setErrorBanner(null);
         void hapticLight();
-        showToast({ message: 'Offline — queued for AI and will parse as soon as you reconnect ✨', variant: 'info' });
+        showToast({ message: 'Offline — queued for Luma and will parse once reconnected.', variant: 'info' });
         return;
       }
 
@@ -90,7 +89,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         if (aiErr.kind === 'offline') {
           useAiQueueStore.getState().enqueue(trimmed, source);
           setInputText('');
-          showToast({ message: 'Offline — queued for AI and will parse as soon as you reconnect ✨', variant: 'info' });
+          showToast({ message: 'Offline — queued for Luma and will parse once reconnected.', variant: 'info' });
         } else {
           void hapticError();
           setErrorBanner({ message: aiErr.message, lastText: trimmed });
@@ -123,13 +122,15 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         style={[
           styles.bar,
           {
-            backgroundColor: theme.colors.glass,
-            borderColor: listening ? theme.colors.accent : theme.colors.glassBorder,
-            borderRadius: theme.radius.chip,
+            backgroundColor: theme.colors.surface,
+            borderColor: listening ? theme.colors.primary : theme.colors.border,
           },
+          !theme.isDark ? theme.shadows.subtleCard : undefined,
         ]}
       >
-        <Sparkles size={18} color={theme.colors.accent} strokeWidth={1.75} />
+        <View style={[styles.aiSparkBadge, { backgroundColor: theme.colors.aiYellow }]}>
+          <Sparkles size={14} color="#14302E" strokeWidth={2} />
+        </View>
 
         {listening ? (
           <View style={styles.voiceBox}>
@@ -144,8 +145,8 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
             editable={!busy}
             onChangeText={setInputText}
             onSubmitEditing={() => void submitNaturalLog(inputText, 'text')}
-            placeholder={`Ask or log: “Biryani ${currency.symbol}240 yesterday”`}
-            placeholderTextColor={theme.colors.textMuted}
+            placeholder={`Ask Luma to log: “Biryani ${currency.symbol}240 yesterday”`}
+            placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
             style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
             value={inputText}
@@ -154,18 +155,13 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
 
         {busy ? (
           <View style={styles.iconBtn}>
-            <ActivityIndicator color={theme.colors.accent} size="small" />
+            <ActivityIndicator color={theme.colors.primary} size="small" />
           </View>
         ) : inputText.trim().length > 0 && !listening ? (
           <PressableScale accessibilityLabel="Parse expense with AI" onPress={() => void submitNaturalLog(inputText, 'text')} style={styles.sendTouch}>
-            <LinearGradient
-              colors={[theme.colors.gradient[0], theme.colors.gradient[1]]}
-              end={{ x: 1, y: 1 }}
-              start={{ x: 0, y: 0 }}
-              style={styles.sendBtn}
-            >
-              <ArrowUp size={17} color="#F5F7FF" strokeWidth={2} />
-            </LinearGradient>
+            <View style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
+              <ArrowUp size={17} color={theme.colors.onPrimary} strokeWidth={2.2} />
+            </View>
           </PressableScale>
         ) : null}
 
@@ -174,9 +170,12 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
           haptic="selection"
           onPressIn={() => void startListening()}
           onPressOut={stopListening}
-          style={[styles.iconBtn, listening ? styles.listeningBtn : undefined]}
+          style={[
+            styles.iconBtn,
+            listening ? { backgroundColor: theme.colors.primarySoft, borderRadius: 10 } : undefined,
+          ]}
         >
-          <Mic size={18} color={listening ? theme.colors.accent : theme.colors.textSecondary} strokeWidth={1.75} />
+          <Mic size={18} color={listening ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />
         </PressableScale>
 
         <PressableScale accessibilityLabel="Scan receipt photo" onPress={onPressScan} style={styles.iconBtn}>
@@ -212,12 +211,12 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
-  bar: { minHeight: 54, borderWidth: 1, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bar: { minHeight: 54, borderWidth: 1, borderRadius: 14, paddingLeft: 12, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiSparkBadge: { width: 26, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: 48, fontSize: 14, paddingVertical: 8 },
   voiceBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, gap: 2 },
   voiceHint: { fontSize: 12 },
   iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  listeningBtn: { backgroundColor: 'rgba(34, 211, 238, 0.18)', borderRadius: 99 },
   sendTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  sendBtn: { width: 36, height: 36, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  sendBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

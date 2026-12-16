@@ -20,8 +20,8 @@ export function EmptyState({ icon, message, actionLabel, onAction }: EmptyStateP
         style={[
           styles.iconBox,
           {
-            backgroundColor: 'rgba(124, 92, 255, 0.14)',
-            borderColor: theme.colors.glassBorder,
+            backgroundColor: theme.colors.surfaceSecondary,
+            borderColor: theme.colors.border,
             borderRadius: theme.radius.button,
           },
         ]}

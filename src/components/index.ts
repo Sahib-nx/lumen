@@ -12,6 +12,13 @@ export { ErrorBoundary } from './ErrorBoundary';
 export { GlassHeader, type GlassHeaderProps } from './GlassHeader';
 export { GlassNavRail, type GlassNavRailProps } from './GlassNavRail';
 export { GlassTabBar, type GlassTabBarProps } from './GlassTabBar';
+export {
+  LumenHorizontalLogo,
+  LumenMark,
+  type BrandVariant,
+  type LumenHorizontalLogoProps,
+  type LumenMarkProps,
+} from './LumenLogo';
 export { OfflinePill, type OfflinePillProps } from './OfflinePill';
 export { PressableScale, type PressableScaleProps } from './PressableScale';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';

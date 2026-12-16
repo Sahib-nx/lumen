@@ -127,9 +127,12 @@ function ActivityTabContent() {
             <PressableScale
               accessibilityLabel="Add expense"
               onPress={() => setQuickAddOpen(true)}
-              style={[styles.iconBtn, { backgroundColor: theme.colors.glassElevated, borderColor: theme.colors.glassBorder }]}
+              style={[
+                styles.iconBtn,
+                { backgroundColor: theme.colors.surfaceSecondary, borderColor: theme.colors.border },
+              ]}
             >
-              <Plus size={18} color={theme.colors.accent} strokeWidth={1.75} />
+              <Plus size={18} color={theme.colors.primary} strokeWidth={2} />
             </PressableScale>
           </View>
         }
@@ -163,7 +166,7 @@ function ActivityTabContent() {
               ListEmptyComponent={
                 <EmptyState
                   actionLabel="Log Expense"
-                  icon={<Receipt size={22} color={theme.colors.accent} strokeWidth={1.75} />}
+                  icon={<Receipt size={22} color={theme.colors.primary} strokeWidth={1.75} />}
                   message="No matching transactions found for these filters."
                   onAction={() => setQuickAddOpen(true)}
                 />

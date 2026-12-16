@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -22,7 +20,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { hapticLight } from '@/lib/haptics';
 import { useTheme } from '@/theme';
-import { useBlurTarget } from './BlurTargetContext';
 
 export interface BottomSheetProps {
   visible: boolean;
@@ -42,7 +39,6 @@ export function BottomSheet({ visible, onClose, title, children }: BottomSheetPr
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
-  const blurTarget = useBlurTarget();
   const [rendered, setRendered] = useState(visible);
 
   if (visible && !rendered) {
@@ -114,8 +110,6 @@ export function BottomSheet({ visible, onClose, title, children }: BottomSheetPr
     return null;
   }
 
-  const useAndroidBlur = Platform.OS === 'android' && Boolean(blurTarget?.current);
-
   return (
     <Modal transparent visible={rendered} animationType="none" onRequestClose={dismiss} statusBarTranslucent>
       <GestureHandlerRootView style={styles.root}>
@@ -131,17 +125,10 @@ export function BottomSheet({ visible, onClose, title, children }: BottomSheetPr
               {
                 paddingBottom: Math.max(insets.bottom, 20) + 12,
                 backgroundColor: theme.colors.sheetBg,
-                borderColor: theme.colors.glassBorder,
+                borderColor: theme.colors.border,
               },
             ]}
           >
-            <BlurView
-              blurTarget={blurTarget ?? undefined}
-              blurMethod={useAndroidBlur ? 'dimezisBlurViewSdk31Plus' : 'none'}
-              intensity={45}
-              tint={theme.colors.blurTint}
-              style={StyleSheet.absoluteFill}
-            />
             <View style={styles.handleWrap}>
               <View style={[styles.handle, { backgroundColor: theme.colors.textMuted }]} />
             </View>
@@ -149,7 +136,7 @@ export function BottomSheet({ visible, onClose, title, children }: BottomSheetPr
               <Text
                 style={[
                   styles.title,
-                  { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold },
+                  { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
                 ]}
               >
                 {title}

@@ -91,7 +91,7 @@ export function SignInFormCard({ isTablet }: { isTablet: boolean }) {
   }, []);
 
   return (
-    <Card style={[styles.formCard, isTablet ? styles.tabletFormCard : undefined]} variant="hero">
+    <Card style={[styles.formCard, isTablet ? styles.tabletFormCard : undefined]} variant="default">
       <View style={styles.modeRow}>
         <Chip
           label="Sign In"
@@ -149,7 +149,7 @@ export function SignInFormCard({ isTablet }: { isTablet: boolean }) {
 
       {mode === 'signin' ? (
         <PressableScale onPress={handleForgotPassword} style={styles.forgotBtn}>
-          <Text style={{ color: theme.colors.accent, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 13 }}>
+          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 13 }}>
             Forgot password?
           </Text>
         </PressableScale>
@@ -158,7 +158,7 @@ export function SignInFormCard({ isTablet }: { isTablet: boolean }) {
       <AppButton
         errorMessage={emailError}
         fullWidth
-        icon={<Mail size={16} color="#F5F7FF" strokeWidth={1.75} />}
+        icon={<Mail size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
         label={mode === 'signin' ? 'Sign In' : 'Create Account'}
         onPress={handleEmailSubmit}
         onResetState={() => setEmailBtnState('idle')}
@@ -168,11 +168,11 @@ export function SignInFormCard({ isTablet }: { isTablet: boolean }) {
       />
 
       <View style={styles.dividerRow}>
-        <View style={[styles.dividerLine, { backgroundColor: theme.colors.glassBorder }]} />
+        <View style={[styles.dividerLine, { backgroundColor: theme.colors.divider }]} />
         <Text style={{ color: theme.colors.textMuted, fontFamily: theme.fontFamilies.uiMedium, fontSize: 12 }}>
           OR
         </Text>
-        <View style={[styles.dividerLine, { backgroundColor: theme.colors.glassBorder }]} />
+        <View style={[styles.dividerLine, { backgroundColor: theme.colors.divider }]} />
       </View>
 
       <AppButton

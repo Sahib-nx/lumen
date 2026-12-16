@@ -48,7 +48,7 @@ function GalleryContent() {
           </PressableScale>
         }
         subtitle="/dev/gallery"
-        title="Midnight Aurora UI"
+        title="Lumen Design System"
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -74,7 +74,7 @@ function GalleryContent() {
           ]}
         >
           Drag the handle downward or tap the backdrop to dismiss. Built with Gesture Handler,
-          Reanimated springs, and native BlurView.
+          Reanimated springs, and clean Lumen tokens.
         </Text>
         <AppButton
           fullWidth

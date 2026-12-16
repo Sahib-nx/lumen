@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components';
-import { formatCurrencyAmount, hexToRgba } from '@/lib/utils/date';
+import { formatCurrencyAmount } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { Category, CurrencyMeta, ExpenseTransaction } from '@/types/finance';
 
@@ -21,6 +21,7 @@ export interface TransactionRowProps {
   category?: Category;
   currency: CurrencyMeta;
   selected?: boolean;
+  showDivider?: boolean;
   onPress: (tx: ExpenseTransaction) => void;
   onDelete?: (tx: ExpenseTransaction) => void;
 }
@@ -32,6 +33,7 @@ function TransactionRowComponent({
   category,
   currency,
   selected = false,
+  showDivider = true,
   onPress,
   onDelete,
 }: TransactionRowProps) {
@@ -95,7 +97,6 @@ function TransactionRowComponent({
   );
 
   const emoji = category?.emoji ?? (isIncome ? '💼' : '✨');
-  const iconBg = hexToRgba(category?.color ?? '#7C5CFF', 0.15);
   const titleText =
     transaction.merchant.length > 0
       ? transaction.merchant
@@ -104,7 +105,7 @@ function TransactionRowComponent({
     .toDate()
     .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const subtitleText =
-    transaction.note.length > 0 ? `${transaction.note} · ${timeText}` : `${category?.name ?? 'General'} · ${timeText}`;
+    transaction.note.length > 0 ? `${category?.name ?? 'General'} · ${transaction.note}` : `${category?.name ?? 'General'} · ${timeText}`;
 
   const rowCard = (
     <PressableScale
@@ -114,13 +115,13 @@ function TransactionRowComponent({
       style={[
         styles.rowCard,
         {
-          backgroundColor: selected ? theme.colors.glassElevated : theme.colors.glass,
-          borderColor: selected ? theme.colors.primary : theme.colors.glassBorder,
-          borderRadius: theme.radius.button,
+          backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
+          borderBottomColor: showDivider ? theme.colors.divider : 'transparent',
+          borderBottomWidth: showDivider ? 1 : 0,
         },
       ]}
     >
-      <View style={[styles.iconTile, { backgroundColor: iconBg }]}>
+      <View style={[styles.iconTile, { backgroundColor: theme.colors.surfaceSecondary }]}>
         <Text style={styles.emoji}>{emoji}</Text>
       </View>
 
@@ -136,7 +137,7 @@ function TransactionRowComponent({
             {titleText}
           </Text>
           {transaction.hasPendingWrites ? (
-            <View style={[styles.pendingDot, { backgroundColor: theme.colors.accent }]} />
+            <View style={[styles.pendingDot, { backgroundColor: theme.colors.primary }]} />
           ) : null}
         </View>
         <Text
@@ -150,19 +151,30 @@ function TransactionRowComponent({
         </Text>
       </View>
 
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.amount,
-          {
-            color: isIncome ? theme.colors.success : theme.colors.textPrimary,
-            fontFamily: theme.fontFamilies.displayBold,
-          },
-        ]}
-      >
-        {amountPrefix}
-        {formattedAmount}
-      </Text>
+      <View style={styles.amountCol}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.amount,
+            {
+              color: isIncome ? theme.colors.income : theme.colors.textPrimary,
+              fontFamily: theme.fontFamilies.uiBold,
+            },
+          ]}
+        >
+          {amountPrefix}
+          {formattedAmount}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.timeLabel,
+            { color: theme.colors.textMuted, fontFamily: theme.fontFamilies.uiRegular },
+          ]}
+        >
+          {timeText}
+        </Text>
+      </View>
     </PressableScale>
   );
 
@@ -172,9 +184,14 @@ function TransactionRowComponent({
 
   return (
     <View style={styles.wrapper}>
-      <View style={[styles.deleteBackdrop, { borderRadius: theme.radius.button }]}>
-        <Trash2 size={18} color="#F87171" strokeWidth={1.75} />
-        <Text style={[styles.deleteText, { fontFamily: theme.fontFamilies.uiSemiBold }]}>
+      <View
+        style={[
+          styles.deleteBackdrop,
+          { backgroundColor: theme.colors.coralSoft, borderColor: theme.colors.coral },
+        ]}
+      >
+        <Trash2 size={18} color={theme.colors.coral} strokeWidth={1.75} />
+        <Text style={[styles.deleteText, { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiSemiBold }]}>
           Delete
         </Text>
       </View>
@@ -188,26 +205,26 @@ function TransactionRowComponent({
 export const TransactionRow = memo(TransactionRowComponent);
 
 const styles = StyleSheet.create({
-  wrapper: { marginBottom: 8, overflow: 'hidden' },
+  wrapper: { overflow: 'hidden' },
   deleteBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(248, 113, 113, 0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(248, 113, 113, 0.32)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     paddingRight: 20,
     gap: 6,
   },
-  deleteText: { color: '#F87171', fontSize: 13 },
-  rowCard: { minHeight: 68, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  iconTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  emoji: { fontSize: 19 },
+  deleteText: { fontSize: 13 },
+  rowCard: { minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconTile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 18 },
   metaCol: { flex: 1, gap: 3 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 15, flexShrink: 1 },
   pendingDot: { width: 6, height: 6, borderRadius: 999 },
   subtitle: { fontSize: 12 },
-  amount: { fontSize: 16, letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  amountCol: { alignItems: 'flex-end', gap: 2 },
+  amount: { fontSize: 15, letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
+  timeLabel: { fontSize: 11, fontVariant: ['tabular-nums'] },
 });

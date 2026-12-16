@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
-  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -19,23 +18,25 @@ export interface SkeletonProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function Skeleton({ width = '100%', height, borderRadius = 12, style }: SkeletonProps) {
+export function Skeleton({ width = '100%', height, borderRadius = 10, style }: SkeletonProps) {
   const { theme } = useTheme();
   const reducedMotion = useReducedMotion();
-  const progress = useSharedValue(0);
+  const opacity = useSharedValue(0.65);
 
   useEffect(() => {
     if (reducedMotion) {
-      progress.value = 0.5;
+      opacity.value = 0.65;
       return;
     }
+    opacity.value = withRepeat(
+      withSequence(withTiming(1, { duration: 700 }), withTiming(0.5, { duration: 700 })),
+      -1,
+      false
+    );
+  }, [opacity, reducedMotion]);
 
-    progress.value = withRepeat(withTiming(1, { duration: 1200 }), -1, false);
-  }, [progress, reducedMotion]);
-
-  const shimmerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: interpolate(progress.value, [0, 1], [-180, 260]) }],
-    opacity: reducedMotion ? 0.45 : 1,
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
   }));
 
   return (
@@ -51,14 +52,13 @@ export function Skeleton({ width = '100%', height, borderRadius = 12, style }: S
         style,
       ]}
     >
-      <Animated.View style={[styles.shimmerTrack, shimmerStyle]}>
-        <LinearGradient
-          colors={['transparent', theme.colors.skeletonHighlight, 'transparent']}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: theme.colors.skeletonHighlight },
+          pulseStyle,
+        ]}
+      />
     </View>
   );
 }
@@ -66,9 +66,5 @@ export function Skeleton({ width = '100%', height, borderRadius = 12, style }: S
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
-  },
-  shimmerTrack: {
-    width: 180,
-    height: '100%',
   },
 });

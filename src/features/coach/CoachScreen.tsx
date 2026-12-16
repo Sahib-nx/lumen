@@ -8,7 +8,6 @@ import {
   View,
 } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowUp, Sparkles, Trash2 } from 'lucide-react-native';
 
 import {
@@ -134,15 +133,17 @@ function CoachScreenContent() {
           data={messages}
           keyExtractor={keyExtractor}
           ListHeaderComponent={
-            <Card style={styles.heroCard} variant="hero">
+            <Card style={styles.heroCard} variant="ai">
               <View style={styles.heroHeader}>
-                <Sparkles size={19} color={theme.colors.accent} strokeWidth={1.75} />
-                <Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold }]}>
-                  Ask about your money
+                <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
+                  <Sparkles size={13} color="#14302E" strokeWidth={2} />
+                </View>
+                <Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
+                  Ask Luma about your money
                 </Text>
               </View>
               <Text style={[styles.heroCopy, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-                Lumen Coach checks your summaries, budgets, goals, and top merchants — never raw clutter.
+                Luma Coach checks your monthly summaries, budgets, goals, and top merchants.
               </Text>
               <View style={styles.chipsWrap}>
                 {COACH_SUGGESTED_PROMPTS.map((prompt) => (
@@ -155,14 +156,14 @@ function CoachScreenContent() {
           showsVerticalScrollIndicator={false}
         />
 
-        <View style={[styles.inputBar, { backgroundColor: theme.colors.glassElevated, borderColor: theme.colors.glassBorder, borderRadius: theme.radius.chip }]}>
+        <View style={[styles.inputBar, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <TextInput
             accessibilityLabel="Ask Lumen Coach"
             editable={!sending}
             onChangeText={setDraft}
             onSubmitEditing={() => void askCoach(draft)}
             placeholder="Ask anything about your spending…"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
             style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
             value={draft}
@@ -173,9 +174,9 @@ function CoachScreenContent() {
             onPress={() => void askCoach(draft)}
             style={[styles.sendTouch, sending || draft.trim().length === 0 ? styles.sendDisabled : undefined]}
           >
-            <LinearGradient colors={[theme.colors.gradient[0], theme.colors.gradient[1]]} end={{ x: 1, y: 1 }} start={{ x: 0, y: 0 }} style={styles.sendBtn}>
-              <ArrowUp size={18} color="#F5F7FF" strokeWidth={2} />
-            </LinearGradient>
+            <View style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
+              <ArrowUp size={18} color={theme.colors.onPrimary} strokeWidth={2.2} />
+            </View>
           </PressableScale>
         </View>
       </View>
@@ -199,12 +200,13 @@ const styles = StyleSheet.create({
   listContent: { paddingTop: 14, paddingBottom: 16 },
   heroCard: { marginBottom: 16 },
   heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  heroTitle: { fontSize: 19, letterSpacing: -0.3 },
+  aiDot: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  heroTitle: { fontSize: 18, letterSpacing: -0.3 },
   heroCopy: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  inputBar: { minHeight: 54, borderWidth: 1, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inputBar: { minHeight: 54, borderWidth: 1, borderRadius: 14, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: { flex: 1, minHeight: 48, fontSize: 14 },
   sendTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   sendDisabled: { opacity: 0.45 },
-  sendBtn: { width: 38, height: 38, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  sendBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

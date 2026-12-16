@@ -68,7 +68,7 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
                 content,
                 `h_${lineIdx}`,
                 theme.colors.accent,
-                theme.colors.glassElevated,
+                theme.colors.surfaceSecondary,
                 theme.fontFamilies.uiBold,
                 theme.fontFamilies.displayMedium
               )}
@@ -91,7 +91,7 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
                   bulletMatch[1] ?? '',
                   `b_${lineIdx}`,
                   theme.colors.accent,
-                  theme.colors.glassElevated,
+                  theme.colors.surfaceSecondary,
                   theme.fontFamilies.uiSemiBold,
                   theme.fontFamilies.displayMedium
                 )}
@@ -112,7 +112,7 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
               line,
               `p_${lineIdx}`,
               theme.colors.accent,
-              theme.colors.glassElevated,
+              theme.colors.surfaceSecondary,
               theme.fontFamilies.uiSemiBold,
               theme.fontFamilies.displayMedium
             )}

@@ -44,9 +44,9 @@ export function SyncingDot({ visible, label = 'Syncing' }: SyncingDotProps) {
   }
 
   return (
-    <View style={[styles.pill, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}>
-      <Animated.View style={[styles.dot, dotStyle, { backgroundColor: theme.colors.accent }]} />
-      <Text style={[styles.label, { color: theme.colors.accent, fontFamily: theme.fontFamilies.uiMedium }]}>
+    <View style={[styles.pill, { backgroundColor: theme.colors.surfaceSecondary, borderColor: theme.colors.border }]}>
+      <Animated.View style={[styles.dot, dotStyle, { backgroundColor: theme.colors.primary }]} />
+      <Text style={[styles.label, { color: theme.colors.primary, fontFamily: theme.fontFamilies.uiMedium }]}>
         {label}
       </Text>
     </View>

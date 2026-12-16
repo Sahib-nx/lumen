@@ -42,12 +42,16 @@ export function ActivitySearchRow({
         style={[
           styles.filterBtn,
           {
-            backgroundColor: hasActiveFilter ? 'rgba(124, 92, 255, 0.2)' : theme.colors.glass,
-            borderColor: hasActiveFilter ? theme.colors.primary : theme.colors.glassBorder,
+            backgroundColor: hasActiveFilter ? theme.colors.primarySoft : theme.colors.surface,
+            borderColor: hasActiveFilter ? theme.colors.primary : theme.colors.border,
           },
         ]}
       >
-        <SlidersHorizontal size={18} color={theme.colors.textPrimary} strokeWidth={1.75} />
+        <SlidersHorizontal
+          size={18}
+          color={hasActiveFilter ? theme.colors.primary : theme.colors.textPrimary}
+          strokeWidth={1.75}
+        />
       </PressableScale>
     </View>
   );

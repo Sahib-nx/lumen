@@ -1,9 +1,7 @@
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Sparkles } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ErrorBoundary, OfflinePill } from '@/components';
+import { ErrorBoundary, LumenHorizontalLogo, OfflinePill } from '@/components';
 import { SignInFormCard } from '@/features/auth/SignInFormCard';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useTheme } from '@/theme';
@@ -28,21 +26,14 @@ function SignInContent() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.brandSection, isTablet ? styles.tabletBrand : undefined]}>
-            <LinearGradient
-              colors={[theme.colors.gradient[0], theme.colors.gradient[1]]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.logoTile, theme.shadows.primaryGlow]}
-            >
-              <Sparkles size={28} color="#F5F7FF" strokeWidth={1.75} />
-            </LinearGradient>
+            <LumenHorizontalLogo markSize={34} wordSize={26} />
             <Text
               style={[
                 styles.headline,
-                { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold },
+                { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold },
               ]}
             >
-              Welcome to Lumen
+              Calm clarity for everyday money
             </Text>
             <Text
               style={[
@@ -50,7 +41,7 @@ function SignInContent() {
                 { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
               ]}
             >
-              Zero-effort expense tracking that syncs offline and remembers your habits.
+              Track expenses effortlessly, stay ahead of budgets, and get focused insights from Luma AI — even offline.
             </Text>
           </View>
 
@@ -75,33 +66,28 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 20,
-    gap: 20,
+    gap: 24,
   },
   tabletScrollContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 40,
-    gap: 32,
+    gap: 40,
   },
   brandSection: {
-    gap: 10,
+    gap: 12,
     alignItems: 'flex-start',
   },
   tabletBrand: {
     flex: 1,
     maxWidth: 380,
   },
-  logoTile: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headline: {
-    fontSize: 32,
-    letterSpacing: -0.5,
+    fontSize: 28,
+    letterSpacing: -0.6,
+    lineHeight: 34,
+    marginTop: 6,
   },
   subheadline: {
     fontSize: 15,

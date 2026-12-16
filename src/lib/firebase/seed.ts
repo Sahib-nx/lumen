@@ -17,16 +17,16 @@ export interface DefaultCategorySeed {
 }
 
 export const DEFAULT_CATEGORIES: readonly DefaultCategorySeed[] = [
-  { id: 'food', name: 'Food & Dining', emoji: '🍔', color: '#FBBF24' },
-  { id: 'transport', name: 'Transport', emoji: '🚕', color: '#22D3EE' },
-  { id: 'shopping', name: 'Shopping', emoji: '🛍️', color: '#F472B6' },
-  { id: 'bills', name: 'Bills & Utilities', emoji: '⚡', color: '#7C5CFF' },
-  { id: 'groceries', name: 'Groceries', emoji: '🛒', color: '#34D399' },
-  { id: 'entertainment', name: 'Entertainment', emoji: '🎬', color: '#A78BFA' },
-  { id: 'health', name: 'Health', emoji: '💊', color: '#FB7185' },
-  { id: 'travel', name: 'Travel', emoji: '✈️', color: '#38BDF8' },
-  { id: 'income', name: 'Income', emoji: '💼', color: '#34D399' },
-  { id: 'other', name: 'Other', emoji: '✨', color: '#94A3B8' },
+  { id: 'food', name: 'Food & Dining', emoji: '🍔', color: '#0F5C55' },
+  { id: 'transport', name: 'Transport', emoji: '🚕', color: '#3A7D76' },
+  { id: 'shopping', name: 'Shopping', emoji: '🛍️', color: '#5E706D' },
+  { id: 'bills', name: 'Bills & Utilities', emoji: '⚡', color: '#2F6F68' },
+  { id: 'groceries', name: 'Groceries', emoji: '🛒', color: '#1F7A6F' },
+  { id: 'entertainment', name: 'Entertainment', emoji: '🎬', color: '#4B6B68' },
+  { id: 'health', name: 'Health', emoji: '💊', color: '#6FC2B5' },
+  { id: 'travel', name: 'Travel', emoji: '✈️', color: '#39605C' },
+  { id: 'income', name: 'Income', emoji: '💼', color: '#0F5C55' },
+  { id: 'other', name: 'Other', emoji: '✨', color: '#5E706D' },
 ];
 
 /**

@@ -8,7 +8,6 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { AlertCircle, Check } from 'lucide-react-native';
 import Animated, {
   useAnimatedStyle,
@@ -100,58 +99,28 @@ export function AppButton({
 
   const isBusy = state === 'loading';
   const isDisabled = disabled || isBusy;
+
   const textColor =
-    variant === 'primary' || variant === 'danger' ? '#F5F7FF' : theme.colors.textPrimary;
+    variant === 'primary'
+      ? theme.colors.onPrimary
+      : variant === 'danger'
+        ? '#FFFFFF'
+        : variant === 'ghost'
+          ? theme.colors.primary
+          : theme.colors.textPrimary;
 
-  const content = (
-    <View style={styles.innerRow}>
-      {state === 'loading' ? (
-        <ActivityIndicator size="small" color={textColor} />
-      ) : state === 'success' ? (
-        <>
-          <Check size={18} color={textColor} strokeWidth={1.75} />
-          <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-            {successLabel}
-          </Text>
-        </>
-      ) : (
-        <>
-          {state === 'error' ? <AlertCircle size={18} color={textColor} strokeWidth={1.75} /> : icon}
-          <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-            {label}
-          </Text>
-        </>
-      )}
-    </View>
-  );
-
-  const containerStyle: StyleProp<ViewStyle> = [
-    styles.base,
-    {
-      borderRadius: theme.radius.button,
-      minWidth: fullWidth ? undefined : lockedWidth,
-      width: fullWidth ? '100%' : undefined,
-    },
-    variant === 'primary' ? theme.shadows.primaryGlow : undefined,
-    variant === 'secondary'
-      ? {
-          backgroundColor: theme.colors.glassElevated,
-          borderWidth: 1,
-          borderColor: theme.colors.glassBorder,
-        }
-      : undefined,
-    variant === 'ghost'
-      ? {
-          backgroundColor: 'transparent',
-        }
-      : undefined,
-    variant === 'danger'
-      ? {
-          backgroundColor: theme.colors.danger,
-        }
-      : undefined,
-    style,
-  ];
+  const containerColors: ViewStyle =
+    variant === 'primary'
+      ? { backgroundColor: theme.colors.primary }
+      : variant === 'danger'
+        ? { backgroundColor: theme.colors.coral }
+        : variant === 'secondary'
+          ? {
+              backgroundColor: theme.colors.surfaceSecondary,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+            }
+          : { backgroundColor: 'transparent' };
 
   return (
     <Animated.View style={[fullWidth ? styles.fullWidth : undefined, shakeStyle]}>
@@ -161,26 +130,44 @@ export function AppButton({
         disabled={isDisabled}
         onLayout={handleLayout}
         onPress={onPress}
-        style={containerStyle}
+        style={[
+          styles.base,
+          {
+            borderRadius: theme.radius.button,
+            minWidth: fullWidth ? undefined : lockedWidth,
+            width: fullWidth ? '100%' : undefined,
+          },
+          containerColors,
+          style,
+        ]}
       >
-        {variant === 'primary' ? (
-          <LinearGradient
-            colors={[theme.colors.gradient[0], theme.colors.gradient[1]]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.gradientFill, { borderRadius: theme.radius.button }]}
-          >
-            {content}
-          </LinearGradient>
-        ) : (
-          <View style={styles.standardFill}>{content}</View>
-        )}
+        <View style={styles.standardFill}>
+          <View style={styles.innerRow}>
+            {state === 'loading' ? (
+              <ActivityIndicator size="small" color={textColor} />
+            ) : state === 'success' ? (
+              <>
+                <Check size={18} color={textColor} strokeWidth={2} />
+                <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+                  {successLabel}
+                </Text>
+              </>
+            ) : (
+              <>
+                {state === 'error' ? <AlertCircle size={18} color={textColor} strokeWidth={1.75} /> : icon}
+                <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+                  {label}
+                </Text>
+              </>
+            )}
+          </View>
+        </View>
       </PressableScale>
       {state === 'error' && errorMessage ? (
         <Text
           style={[
             styles.errorText,
-            { color: theme.colors.danger, fontFamily: theme.fontFamilies.uiMedium },
+            { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium },
           ]}
         >
           {errorMessage}
@@ -191,41 +178,10 @@ export function AppButton({
 }
 
 const styles = StyleSheet.create({
-  fullWidth: {
-    width: '100%',
-  },
-  base: {
-    minHeight: 50,
-    overflow: 'hidden',
-    justifyContent: 'center',
-  },
-  gradientFill: {
-    minHeight: 50,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  standardFill: {
-    minHeight: 50,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  innerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  label: {
-    fontSize: 15,
-    letterSpacing: 0.1,
-  },
-  errorText: {
-    marginTop: 6,
-    fontSize: 12,
-    lineHeight: 16,
-  },
+  fullWidth: { width: '100%' },
+  base: { minHeight: 50, overflow: 'hidden', justifyContent: 'center' },
+  standardFill: { minHeight: 50, paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  innerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  label: { fontSize: 15, letterSpacing: 0.1 },
+  errorText: { marginTop: 6, fontSize: 12, lineHeight: 16 },
 });

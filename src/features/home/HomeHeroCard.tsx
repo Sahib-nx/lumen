@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedNumber, Card, ProgressRing, Skeleton } from '@/components';
-import { formatCurrencyAmount } from '@/lib/utils/date';
+import { AnimatedNumber, Skeleton } from '@/components';
+import { formatCurrencyAmount, fromMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { CurrencyMeta } from '@/types/finance';
 
@@ -11,7 +11,7 @@ export interface HomeHeroCardProps {
   safeDailyMajor: number;
   daysLeft: number;
   spentMinor: number;
-  leftMinor: number;
+  incomeMinor: number;
   budgetMinor: number;
   progress: number;
 }
@@ -22,105 +22,166 @@ export function HomeHeroCard({
   safeDailyMajor,
   daysLeft,
   spentMinor,
-  leftMinor,
+  incomeMinor,
   budgetMinor,
   progress,
 }: HomeHeroCardProps) {
   const { theme } = useTheme();
+  const rawRemainingMinor = budgetMinor - spentMinor;
+  const isOverBudget = budgetMinor > 0 && rawRemainingMinor < 0;
+  const remainingMajor = Math.round(
+    fromMinorUnits(Math.abs(rawRemainingMinor), currency.minorMultiplier)
+  );
+  const clampedRatio = Math.max(0, Math.min(1, progress));
 
   return (
-    <Card variant="hero">
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: isOverBudget ? theme.colors.coral : theme.colors.border,
+          borderRadius: theme.radius.card,
+        },
+        !theme.isDark ? theme.shadows.subtleCard : undefined,
+      ]}
+    >
       {loading ? (
         <View style={styles.skeletonCol}>
-          <Skeleton borderRadius={10} height={14} width="45%" />
-          <Skeleton borderRadius={16} height={46} width="65%" />
-          <Skeleton borderRadius={12} height={14} width="80%" />
+          <Skeleton borderRadius={8} height={14} width="42%" />
+          <Skeleton borderRadius={12} height={46} width="62%" />
+          <Skeleton borderRadius={8} height={8} width="100%" />
+          <Skeleton borderRadius={10} height={36} width="100%" />
         </View>
       ) : (
         <>
-          <View style={styles.heroRow}>
-            <View style={styles.heroNumbers}>
-              <Text
+          <View style={styles.topRow}>
+            <Text
+              style={[
+                styles.eyebrow,
+                {
+                  color: isOverBudget ? theme.colors.coral : theme.colors.textSecondary,
+                  fontFamily: theme.fontFamilies.uiSemiBold,
+                },
+              ]}
+            >
+              {isOverBudget ? 'OVER BUDGET BY' : 'REMAINING TO SPEND'}
+            </Text>
+            {budgetMinor > 0 ? (
+              <View
                 style={[
-                  styles.eyebrow,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                  styles.pctBadge,
+                  {
+                    backgroundColor: isOverBudget
+                      ? theme.colors.coralSoft
+                      : theme.colors.primarySoft,
+                  },
                 ]}
               >
-                SAFE TO SPEND TODAY
-              </Text>
-              <AnimatedNumber prefix={currency.symbol} value={safeDailyMajor} />
-              <Text
-                style={[
-                  styles.heroSub,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
-                ]}
-              >
-                {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left this month
-              </Text>
-            </View>
-            <ProgressRing
-              centerLabel={`${Math.min(999, Math.round(progress * 100))}%`}
-              centerSublabel="Budget"
-              colorMode="health"
-              progress={progress}
-              size={100}
-            />
+                <Text
+                  style={[
+                    styles.pctText,
+                    {
+                      color: isOverBudget ? theme.colors.coral : theme.colors.primary,
+                      fontFamily: theme.fontFamilies.uiSemiBold,
+                    },
+                  ]}
+                >
+                  {Math.min(999, Math.round(progress * 100))}% used
+                </Text>
+              </View>
+            ) : null}
           </View>
 
-          <View style={[styles.statsBar, { borderTopColor: theme.colors.glassBorder }]}>
-            <View style={styles.statCell}>
-              <Text
+          <AnimatedNumber
+            prefix={isOverBudget ? `-${currency.symbol}` : currency.symbol}
+            style={{
+              color: isOverBudget ? theme.colors.coral : theme.colors.textPrimary,
+              fontFamily: theme.fontFamilies.uiExtraBold,
+              fontSize: theme.fontSize.hero,
+            }}
+            value={budgetMinor > 0 ? remainingMajor : 0}
+          />
+
+          <Text
+            style={[
+              styles.subline,
+              {
+                color: isOverBudget ? theme.colors.coral : theme.colors.textSecondary,
+                fontFamily: theme.fontFamilies.uiMedium,
+              },
+            ]}
+          >
+            {budgetMinor <= 0
+              ? 'Set a monthly budget in Settings to track safe daily spending'
+              : isOverBudget
+                ? `Budget exceeded with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} remaining`
+                : `${currency.symbol}${safeDailyMajor.toLocaleString('en-IN')}/day safe for ${daysLeft} ${
+                    daysLeft === 1 ? 'day' : 'days'
+                  }`}
+          </Text>
+
+          {budgetMinor > 0 ? (
+            <View style={[styles.track, { backgroundColor: theme.colors.surfaceSecondary }]}>
+              <View
                 style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                  styles.fill,
+                  {
+                    width: `${Math.round(clampedRatio * 100)}%`,
+                    backgroundColor: isOverBudget ? theme.colors.coral : theme.colors.primary,
+                  },
                 ]}
-              >
-                Spent this month
+              />
+            </View>
+          ) : null}
+
+          <View style={[styles.metricsRow, { borderTopColor: theme.colors.divider }]}>
+            <View style={styles.metricCell}>
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
+                Spent
               </Text>
-              <Text
-                style={[
-                  styles.statVal,
-                  { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displaySemiBold },
-                ]}
-              >
+              <Text style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
                 {formatCurrencyAmount(spentMinor, currency.symbol, currency.minorMultiplier)}
               </Text>
             </View>
-            <View style={styles.statCell}>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
-                ]}
-              >
-                Left to spend
+            <View style={styles.metricCell}>
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
+                Income
               </Text>
-              <Text
-                style={[
-                  styles.statVal,
-                  { color: theme.colors.accent, fontFamily: theme.fontFamilies.displaySemiBold },
-                ]}
-              >
+              <Text style={[styles.metricVal, { color: theme.colors.income, fontFamily: theme.fontFamilies.uiBold }]}>
+                {formatCurrencyAmount(incomeMinor, currency.symbol, currency.minorMultiplier)}
+              </Text>
+            </View>
+            <View style={[styles.metricCell, styles.metricRight]}>
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
+                Budget
+              </Text>
+              <Text style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
                 {budgetMinor > 0
-                  ? formatCurrencyAmount(leftMinor, currency.symbol, currency.minorMultiplier)
-                  : 'Set budget'}
+                  ? formatCurrencyAmount(budgetMinor, currency.symbol, currency.minorMultiplier)
+                  : '—'}
               </Text>
             </View>
           </View>
         </>
       )}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  skeletonCol: { gap: 10 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
-  heroNumbers: { flex: 1, gap: 4 },
-  eyebrow: { fontSize: 12, letterSpacing: 0.8 },
-  heroSub: { fontSize: 13 },
-  statsBar: { flexDirection: 'row', borderTopWidth: 1, marginTop: 16, paddingTop: 14, gap: 16 },
-  statCell: { flex: 1, gap: 3 },
-  statLabel: { fontSize: 12 },
-  statVal: { fontSize: 18, fontVariant: ['tabular-nums'] },
+  container: { borderWidth: 1, padding: 20, gap: 10 },
+  skeletonCol: { gap: 12 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  eyebrow: { fontSize: 11, letterSpacing: 0.9 },
+  pctBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  pctText: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  subline: { fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
+  track: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 2 },
+  fill: { height: '100%', borderRadius: 999 },
+  metricsRow: { flexDirection: 'row', paddingTop: 14, marginTop: 4, borderTopWidth: 1, gap: 12 },
+  metricCell: { flex: 1, gap: 3 },
+  metricRight: { alignItems: 'flex-end' },
+  metricLabel: { fontSize: 12 },
+  metricVal: { fontSize: 15, fontVariant: ['tabular-nums'] },
 });

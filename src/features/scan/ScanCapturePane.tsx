@@ -2,7 +2,6 @@ import { useEffect, type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { CameraView } from 'expo-camera';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Camera, Image as ImageIcon } from 'lucide-react-native';
 import Animated, {
   cancelAnimation,
@@ -61,19 +60,14 @@ export function ScanCapturePane({
   return (
     <View style={styles.col}>
       {previewUri ? (
-        <View style={[styles.previewFrame, { borderColor: theme.colors.glassBorder }]}>
+        <View style={[styles.previewFrame, { borderColor: theme.colors.border }]}>
           <Image contentFit="cover" source={{ uri: previewUri }} style={styles.previewImg} />
           {scanning ? (
             <View style={[StyleSheet.absoluteFill, styles.scanOverlay]}>
               <Animated.View style={[styles.scanBeamWrap, sweepStyle]}>
-                <LinearGradient
-                  colors={['rgba(124,92,255,0)', 'rgba(34,211,238,0.85)', 'rgba(124,92,255,0)']}
-                  end={{ x: 1, y: 0 }}
-                  start={{ x: 0, y: 0 }}
-                  style={styles.scanBeam}
-                />
+                <View style={[styles.scanBeam, { backgroundColor: theme.colors.aiYellow }]} />
               </Animated.View>
-              <View style={[styles.scanningBadge, { backgroundColor: theme.colors.glassElevated }]}>
+              <View style={[styles.scanningBadge, { backgroundColor: theme.colors.surface }]}>
                 <Text
                   style={{
                     color: theme.colors.textPrimary,
@@ -91,14 +85,14 @@ export function ScanCapturePane({
         <View
           style={[
             styles.cameraFrame,
-            { borderColor: theme.colors.glassBorder, backgroundColor: theme.colors.glass },
+            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
           ]}
         >
           {permissionGranted ? (
             <CameraView facing="back" ref={cameraRef} style={styles.camera} />
           ) : (
             <View style={styles.permBox}>
-              <Camera size={30} color={theme.colors.accent} strokeWidth={1.75} />
+              <Camera size={30} color={theme.colors.primary} strokeWidth={1.75} />
               <Text
                 style={[
                   styles.permText,
@@ -126,7 +120,7 @@ export function ScanCapturePane({
           {permissionGranted ? (
             <View style={styles.shutterWrap}>
               <AppButton
-                icon={<Camera size={18} color="#F5F7FF" strokeWidth={1.75} />}
+                icon={<Camera size={18} color={theme.colors.onPrimary} strokeWidth={1.75} />}
                 label="Snap Receipt"
                 onPress={onCapture}
               />

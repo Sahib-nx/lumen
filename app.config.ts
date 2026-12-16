@@ -22,7 +22,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       versionCode,
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON || './google-services.json',
       adaptiveIcon: {
-        backgroundColor: '#0B0820',
+        backgroundColor: '#0F5C55',
         foregroundImage: './assets/images/android-icon-foreground.png',
         backgroundImage: './assets/images/android-icon-background.png',
         monochromeImage: './assets/images/android-icon-monochrome.png',
@@ -34,9 +34,25 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-splash-screen',
         {
-          backgroundColor: '#0B0820',
+          backgroundColor: '#F3F6F5',
           image: './assets/images/splash-icon.png',
-          imageWidth: 76,
+          imageWidth: 96,
+          dark: {
+            backgroundColor: '#0F1F1E',
+            image: './assets/images/splash-icon-dark.png',
+          },
+        },
+      ],
+      [
+        'expo-font',
+        {
+          fonts: [
+            './node_modules/@expo-google-fonts/manrope/400Regular/Manrope_400Regular.ttf',
+            './node_modules/@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf',
+            './node_modules/@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf',
+            './node_modules/@expo-google-fonts/manrope/700Bold/Manrope_700Bold.ttf',
+            './node_modules/@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf',
+          ],
         },
       ],
       [
@@ -67,6 +83,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
         },
       ],
+      './plugins/withLumenBrandAssets',
       './plugins/withAndroidSigning',
     ],
     experiments: {

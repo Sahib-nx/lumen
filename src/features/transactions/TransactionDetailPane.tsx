@@ -17,7 +17,7 @@ import {
   updateTransaction,
 } from '@/features/transactions/api';
 import { showToast } from '@/lib/toastStore';
-import { fromMinorUnits, hexToRgba, toMinorUnits } from '@/lib/utils/date';
+import { fromMinorUnits, toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { Category, CurrencyMeta, ExpenseTransaction, TransactionType } from '@/types/finance';
 
@@ -95,12 +95,11 @@ function TransactionDetailEditor({
   }, [onDeleted, transaction]);
 
   const activeCategory = categories.find((c) => c.id === categoryId);
-  const iconBg = hexToRgba(activeCategory?.color ?? '#7C5CFF', 0.15);
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
-        <View style={[styles.iconBox, { backgroundColor: iconBg }]}>
+        <View style={[styles.iconBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
           <Text style={styles.emoji}>{activeCategory?.emoji ?? '✨'}</Text>
         </View>
         <View style={styles.headerMeta}>

@@ -23,7 +23,6 @@ import {
   formatMonthLabel,
   fromMinorUnits,
   getMonthKey,
-  hexToRgba,
   toMinorUnits,
 } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
@@ -95,12 +94,12 @@ function BudgetsScreenContent() {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <PressableScale onPress={() => openEditor('overall', 'Overall Monthly')}>
-          <Card variant="hero">
+          <Card variant="default">
             <View style={styles.budgetHeader}>
-              <Text style={[styles.catTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold }]}>
+              <Text style={[styles.catTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
                 Overall Monthly Budget
               </Text>
-              <Text style={[styles.limitVal, { color: theme.colors.accent, fontFamily: theme.fontFamilies.displayBold }]}>
+              <Text style={[styles.limitVal, { color: theme.colors.primary, fontFamily: theme.fontFamilies.uiBold }]}>
                 {overallBudget
                   ? formatCurrencyAmount(overallBudget.limit, currency.symbol, currency.minorMultiplier)
                   : 'Not set'}
@@ -118,14 +117,14 @@ function BudgetsScreenContent() {
             const catBudget = budgets.find((b) => b.categoryId === cat.id);
             const spent = summary.byCategory[cat.id] ?? 0;
             const ratio = catBudget && catBudget.limit > 0 ? Math.min(1, spent / catBudget.limit) : 0;
-            const barColor =
-              ratio >= 0.95 ? theme.colors.danger : ratio >= 0.7 ? theme.colors.warning : cat.color;
+            const isOver = Boolean(catBudget && catBudget.limit > 0 && spent > catBudget.limit);
+            const barColor = isOver ? theme.colors.coral : theme.colors.primary;
 
             return (
               <PressableScale key={cat.id} onPress={() => openEditor(cat.id, cat.name)}>
                 <Card>
                   <View style={styles.catRow}>
-                    <View style={[styles.iconBox, { backgroundColor: hexToRgba(cat.color, 0.15) }]}>
+                    <View style={[styles.iconBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
                       <Text style={styles.emoji}>{cat.emoji}</Text>
                     </View>
                     <View style={styles.catCol}>
@@ -133,17 +132,18 @@ function BudgetsScreenContent() {
                         <Text style={[styles.catTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
                           {cat.name}
                         </Text>
-                        <Text style={[styles.limitVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displaySemiBold }]}>
+                        <Text style={[styles.limitVal, { color: isOver ? theme.colors.coral : theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
                           {catBudget
                             ? formatCurrencyAmount(catBudget.limit, currency.symbol, currency.minorMultiplier)
                             : 'Tap to set'}
                         </Text>
                       </View>
-                      <Text style={[styles.spentSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
+                      <Text style={[styles.spentSub, { color: isOver ? theme.colors.coral : theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
                         {formatCurrencyAmount(spent, currency.symbol, currency.minorMultiplier)} spent
+                        {isOver ? ' · Over budget' : ''}
                       </Text>
                       {catBudget ? (
-                        <View style={[styles.track, { backgroundColor: theme.colors.glassElevated }]}>
+                        <View style={[styles.track, { backgroundColor: theme.colors.surfaceSecondary }]}>
                           <View
                             style={[styles.fill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: barColor }]}
                           />

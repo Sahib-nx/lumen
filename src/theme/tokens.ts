@@ -2,14 +2,21 @@ export type ThemeMode = 'system' | 'dark' | 'light';
 
 export interface ThemeColors {
   bg: string;
-  orbViolet: string;
-  orbAqua: string;
-  glass: string;
-  glassBorder: string;
-  glassHighlight: string;
-  glassElevated: string;
-  sheetBg: string;
+  surface: string;
+  surfaceSecondary: string;
+  border: string;
+  divider: string;
   primary: string;
+  onPrimary: string;
+  primarySoft: string;
+  aiYellow: string;
+  aiSurface: string;
+  aiBorder: string;
+  aiText: string;
+  coral: string;
+  coralSoft: string;
+  income: string;
+  expense: string;
   accent: string;
   success: string;
   warning: string;
@@ -17,56 +24,86 @@ export interface ThemeColors {
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
-  gradient: readonly [string, string];
-  blurTint: 'dark' | 'light';
+  sheetBg: string;
   skeletonBase: string;
   skeletonHighlight: string;
+  // Flat compatibility aliases mapped to official tokens (no glass/neon)
+  glass: string;
+  glassBorder: string;
+  glassHighlight: string;
+  glassElevated: string;
+  gradient: readonly [string, string];
+  blurTint: 'dark' | 'light';
 }
 
-export const darkColors: ThemeColors = {
-  bg: '#0B0820',
-  orbViolet: 'rgba(124, 92, 255, 0.25)',
-  orbAqua: 'rgba(34, 211, 238, 0.18)',
-  glass: 'rgba(255, 255, 255, 0.06)',
-  glassBorder: 'rgba(255, 255, 255, 0.10)',
-  glassHighlight: 'rgba(255, 255, 255, 0.18)',
-  glassElevated: 'rgba(255, 255, 255, 0.10)',
-  sheetBg: 'rgba(17, 13, 44, 0.92)',
-  primary: '#7C5CFF',
-  accent: '#22D3EE',
-  success: '#34D399',
-  warning: '#FBBF24',
-  danger: '#F87171',
-  textPrimary: '#F5F7FF',
-  textSecondary: '#A7AEDB',
-  textMuted: '#5E6596',
-  gradient: ['#7C5CFF', '#22D3EE'] as const,
-  blurTint: 'dark',
-  skeletonBase: 'rgba(255, 255, 255, 0.06)',
-  skeletonHighlight: 'rgba(255, 255, 255, 0.14)',
+export const lightColors: ThemeColors = {
+  bg: '#F3F6F5',
+  surface: '#FFFFFF',
+  surfaceSecondary: '#E7EEEC',
+  border: '#D5E0DD',
+  divider: '#E2EBE8',
+  primary: '#0F5C55',
+  onPrimary: '#F3F6F5',
+  primarySoft: 'rgba(15, 92, 85, 0.10)',
+  aiYellow: '#FFD166',
+  aiSurface: '#FFF9EA',
+  aiBorder: '#ECC972',
+  aiText: '#14302E',
+  coral: '#B93A34',
+  coralSoft: 'rgba(185, 58, 52, 0.10)',
+  income: '#0F5C55',
+  expense: '#14302E',
+  accent: '#0F5C55',
+  success: '#0F5C55',
+  warning: '#B93A34',
+  danger: '#B93A34',
+  textPrimary: '#14302E',
+  textSecondary: '#5E706D',
+  textMuted: '#5E706D',
+  sheetBg: '#FFFFFF',
+  skeletonBase: '#E5ECEA',
+  skeletonHighlight: '#F3F6F5',
+  glass: '#FFFFFF',
+  glassBorder: '#D5E0DD',
+  glassHighlight: '#D5E0DD',
+  glassElevated: '#E7EEEC',
+  gradient: ['#0F5C55', '#0F5C55'] as const,
+  blurTint: 'light',
 };
 
-export const lightColors: ThemeColors = {
-  bg: '#F4F3FF',
-  orbViolet: 'rgba(124, 92, 255, 0.16)',
-  orbAqua: 'rgba(34, 211, 238, 0.14)',
-  glass: 'rgba(255, 255, 255, 0.65)',
-  glassBorder: 'rgba(124, 92, 255, 0.12)',
-  glassHighlight: 'rgba(255, 255, 255, 0.85)',
-  glassElevated: 'rgba(255, 255, 255, 0.85)',
-  sheetBg: 'rgba(244, 243, 255, 0.95)',
-  primary: '#7C5CFF',
-  accent: '#22D3EE',
-  success: '#34D399',
-  warning: '#FBBF24',
-  danger: '#F87171',
-  textPrimary: '#120F2E',
-  textSecondary: '#4B4870',
-  textMuted: '#7E7BA3',
-  gradient: ['#7C5CFF', '#22D3EE'] as const,
-  blurTint: 'light',
-  skeletonBase: 'rgba(124, 92, 255, 0.08)',
-  skeletonHighlight: 'rgba(124, 92, 255, 0.18)',
+export const darkColors: ThemeColors = {
+  bg: '#0F1F1E',
+  surface: '#172B29',
+  surfaceSecondary: '#1F3734',
+  border: '#28423F',
+  divider: '#213835',
+  primary: '#6FC2B5',
+  onPrimary: '#0F1F1E',
+  primarySoft: 'rgba(111, 194, 181, 0.14)',
+  aiYellow: '#FFD166',
+  aiSurface: '#1E2B24',
+  aiBorder: 'rgba(255, 209, 102, 0.34)',
+  aiText: '#EAF2F0',
+  coral: '#B93A34',
+  coralSoft: 'rgba(185, 58, 52, 0.18)',
+  income: '#6FC2B5',
+  expense: '#EAF2F0',
+  accent: '#6FC2B5',
+  success: '#6FC2B5',
+  warning: '#B93A34',
+  danger: '#B93A34',
+  textPrimary: '#EAF2F0',
+  textSecondary: '#9AB2AE',
+  textMuted: '#7E9893',
+  sheetBg: '#172B29',
+  skeletonBase: '#1D3331',
+  skeletonHighlight: '#274340',
+  glass: '#172B29',
+  glassBorder: '#28423F',
+  glassHighlight: '#28423F',
+  glassElevated: '#1F3734',
+  gradient: ['#6FC2B5', '#6FC2B5'] as const,
+  blurTint: 'dark',
 };
 
 export const spacing = {
@@ -79,20 +116,22 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  iconBox: 12,
-  button: 16,
-  card: 24,
+  iconBox: 10,
+  button: 12,
+  card: 16,
   chip: 999,
 } as const;
 
 export const fontFamilies = {
-  uiRegular: 'Inter_400Regular',
-  uiMedium: 'Inter_500Medium',
-  uiSemiBold: 'Inter_600SemiBold',
-  uiBold: 'Inter_700Bold',
-  displayMedium: 'SpaceGrotesk_500Medium',
-  displaySemiBold: 'SpaceGrotesk_600SemiBold',
-  displayBold: 'SpaceGrotesk_700Bold',
+  uiRegular: 'Manrope_400Regular',
+  uiMedium: 'Manrope_500Medium',
+  uiSemiBold: 'Manrope_600SemiBold',
+  uiBold: 'Manrope_700Bold',
+  uiExtraBold: 'Manrope_800ExtraBold',
+  displayMedium: 'Manrope_500Medium',
+  displaySemiBold: 'Manrope_600SemiBold',
+  displayBold: 'Manrope_700Bold',
+  displayExtraBold: 'Manrope_800ExtraBold',
 } as const;
 
 export const fontSize = {
@@ -102,30 +141,23 @@ export const fontSize = {
   lg: 20,
   xl: 28,
   '2xl': 40,
-  hero: 56,
+  hero: 44,
 } as const;
 
 export const shadows = {
-  primaryGlow: {
-    shadowColor: '#7C5CFF',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.38,
-    shadowRadius: 18,
-    elevation: 10,
-  },
-  aquaGlow: {
-    shadowColor: '#22D3EE',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    elevation: 6,
+  subtleCard: {
+    shadowColor: '#14302E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   subtleGlass: {
-    shadowColor: '#7C5CFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowColor: '#14302E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
 } as const;
 
