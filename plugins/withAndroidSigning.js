@@ -1,7 +1,8 @@
-const { withAppBuildGradle } = require('@expo/config-plugins');
+const { withAppBuildGradle, withGradleProperties } = require('@expo/config-plugins');
 
 const SIGNING_MARKER_START = '// BEGIN Lumen Release Signing';
 const SIGNING_MARKER_END = '// END Lumen Release Signing';
+const GRADLE_JVM_ARGS = '-Xmx4096m -XX:MaxMetaspaceSize=1024m';
 
 const SIGNING_GRADLE_SNIPPET = `
 ${SIGNING_MARKER_START}
@@ -48,10 +49,25 @@ function applyAndroidSigningConfig(buildGradleContents) {
 }
 
 /**
- * Expo config plugin that wires Android release signing to environment variables.
+ * Updates org.gradle.jvmargs in gradle.properties so R8 release builds have enough Metaspace.
+ */
+function applyGradleJvmArgs(properties) {
+  const existing = properties.find(
+    (item) => item.type === 'property' && item.key === 'org.gradle.jvmargs'
+  );
+  if (existing && existing.type === 'property') {
+    existing.value = GRADLE_JVM_ARGS;
+    return properties;
+  }
+  return [...properties, { type: 'property', key: 'org.gradle.jvmargs', value: GRADLE_JVM_ARGS }];
+}
+
+/**
+ * Expo config plugin that wires Android release signing to environment variables
+ * and configures sufficient Gradle JVM heap/metaspace for R8 release builds.
  */
 const withAndroidSigning = (config) => {
-  return withAppBuildGradle(config, (modConfig) => {
+  const withSigningGradle = withAppBuildGradle(config, (modConfig) => {
     if (modConfig.modResults.language !== 'groovy') {
       throw new Error(
         `withAndroidSigning expects Groovy app/build.gradle, received "${modConfig.modResults.language}".`
@@ -61,8 +77,14 @@ const withAndroidSigning = (config) => {
     modConfig.modResults.contents = applyAndroidSigningConfig(modConfig.modResults.contents);
     return modConfig;
   });
+
+  return withGradleProperties(withSigningGradle, (modConfig) => {
+    modConfig.modResults = applyGradleJvmArgs(modConfig.modResults);
+    return modConfig;
+  });
 };
 
 module.exports = withAndroidSigning;
 module.exports.applyAndroidSigningConfig = applyAndroidSigningConfig;
+module.exports.applyGradleJvmArgs = applyGradleJvmArgs;
 module.exports.withAndroidSigning = withAndroidSigning;

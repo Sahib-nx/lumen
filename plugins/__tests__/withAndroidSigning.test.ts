@@ -1,4 +1,4 @@
-import { applyAndroidSigningConfig } from '../withAndroidSigning';
+import { applyAndroidSigningConfig, applyGradleJvmArgs } from '../withAndroidSigning';
 
 describe('applyAndroidSigningConfig', () => {
   const sampleGradle = `android {
@@ -22,5 +22,16 @@ describe('applyAndroidSigningConfig', () => {
     const once = applyAndroidSigningConfig(sampleGradle);
     const twice = applyAndroidSigningConfig(once);
     expect(twice).toBe(once);
+  });
+});
+
+describe('applyGradleJvmArgs', () => {
+  it('updates org.gradle.jvmargs with increased heap and metaspace', () => {
+    const updated = applyGradleJvmArgs([
+      { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx2048m -XX:MaxMetaspaceSize=512m' },
+    ]);
+    expect(updated).toEqual([
+      { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx4096m -XX:MaxMetaspaceSize=1024m' },
+    ]);
   });
 });

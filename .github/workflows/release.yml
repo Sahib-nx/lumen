@@ -77,6 +77,23 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Decode & verify Android release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD secret."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > lumen-release.keystore
+          if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore verification failed. Check ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, and KEY_ALIAS secrets."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -88,7 +105,7 @@ jobs:
             echo "::error::Missing GOOGLE_SERVICES_JSON_BASE64 secret."
             exit 1
           fi
-          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > google-services.json
 
       - name: Create .env from secrets
         env:
@@ -125,16 +142,6 @@ jobs:
               printf 'EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN"
             fi
           } > .env
-
-      - name: Decode Android release keystore
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret."
-            exit 1
-          fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > lumen-release.keystore
 
       - name: Generate Android native project
         run: npx expo prebuild --platform android --clean
