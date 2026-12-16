@@ -197,11 +197,21 @@ jobs:
             printf 'EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=%s\n' "$EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET"
             printf 'EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=%s\n' "$EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID"
             printf 'EXPO_PUBLIC_FIREBASE_APP_ID=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_ID"
-            [ -n "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ] && printf 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=%s\n' "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
-            [ -n "$EXPO_PUBLIC_GEMINI_MODEL" ] && printf 'EXPO_PUBLIC_GEMINI_MODEL=%s\n' "$EXPO_PUBLIC_GEMINI_MODEL"
-            [ -n "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN" ] && printf 'EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN"
-            [ -n "$EXPO_PUBLIC_LATEST_MANIFEST_URL" ] && printf 'EXPO_PUBLIC_LATEST_MANIFEST_URL=%s\n' "$EXPO_PUBLIC_LATEST_MANIFEST_URL"
-            [ -n "$EXPO_PUBLIC_UPDATES_URL" ] && printf 'EXPO_PUBLIC_UPDATES_URL=%s\n' "$EXPO_PUBLIC_UPDATES_URL"
+            if [ -n "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
+              printf 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=%s\n' "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
+            fi
+            if [ -n "$EXPO_PUBLIC_GEMINI_MODEL" ]; then
+              printf 'EXPO_PUBLIC_GEMINI_MODEL=%s\n' "$EXPO_PUBLIC_GEMINI_MODEL"
+            fi
+            if [ -n "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN" ]; then
+              printf 'EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN"
+            fi
+            if [ -n "$EXPO_PUBLIC_LATEST_MANIFEST_URL" ]; then
+              printf 'EXPO_PUBLIC_LATEST_MANIFEST_URL=%s\n' "$EXPO_PUBLIC_LATEST_MANIFEST_URL"
+            fi
+            if [ -n "$EXPO_PUBLIC_UPDATES_URL" ]; then
+              printf 'EXPO_PUBLIC_UPDATES_URL=%s\n' "$EXPO_PUBLIC_UPDATES_URL"
+            fi
           } > .env
 
       - name: Generate Android native project
