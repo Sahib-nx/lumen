@@ -1,0 +1,210 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowUp, Sparkles, Trash2 } from 'lucide-react-native';
+
+import {
+  Card,
+  Chip,
+  ErrorBoundary,
+  GlassHeader,
+  OfflinePill,
+  PressableScale,
+} from '@/components';
+import { useBudgets } from '@/features/budgets/api';
+import { useCategories } from '@/features/categories/api';
+import { useProfile } from '@/features/profile/api';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { mapToAiServiceError } from '@/lib/ai';
+import { hapticError, hapticSelection, hapticSuccess } from '@/lib/haptics';
+import { showToast } from '@/lib/toastStore';
+import { getMonthKey } from '@/lib/utils/date';
+import { useTheme } from '@/theme';
+
+import { COACH_SUGGESTED_PROMPTS, streamCoachReply } from './coachApi';
+import { loadCompactCoachContext } from './coachContext';
+import { CoachMessageRow } from './CoachMessageRow';
+import { useCoachStore, type CoachMessage } from './coachStore';
+
+function CoachScreenContent() {
+  const { theme } = useTheme();
+  const { isTablet } = useBreakpoint();
+  const currentMonth = useMemo(() => getMonthKey(), []);
+  const { profile } = useProfile();
+  const { categories } = useCategories();
+  const { budgets } = useBudgets(currentMonth);
+
+  const messages = useCoachStore((state) => state.messages);
+  const appendMessage = useCoachStore((state) => state.appendMessage);
+  const updateMessage = useCoachStore((state) => state.updateMessage);
+  const clearHistory = useCoachStore((state) => state.clearHistory);
+
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const listRef = useRef<FlashListRef<CoachMessage> | null>(null);
+
+  const askCoach = useCallback(
+    async (question: string) => {
+      const trimmed = question.trim();
+      if (!trimmed || sending) return;
+
+      void hapticSelection();
+      setDraft('');
+      setSending(true);
+
+      const priorHistory = useCoachStore.getState().messages;
+      const userId = `u_${Date.now()}`;
+      const coachId = `c_${Date.now() + 1}`;
+      const nowIso = new Date().toISOString();
+
+      appendMessage({ id: userId, role: 'user', text: trimmed, createdAtIso: nowIso });
+      appendMessage({ id: coachId, role: 'coach', text: '', createdAtIso: nowIso, streaming: true });
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+
+      try {
+        const context = await loadCompactCoachContext(profile, categories, budgets);
+        const finalReply = await streamCoachReply({
+          userQuestion: trimmed,
+          recentMessages: priorHistory,
+          context,
+          onChunk: (partial) => updateMessage(coachId, { text: partial, streaming: true }, false),
+        });
+        updateMessage(coachId, { text: finalReply, streaming: false }, true);
+        void hapticSuccess();
+      } catch (error: unknown) {
+        void hapticError();
+        updateMessage(coachId, { text: '', streaming: false, errorMessage: mapToAiServiceError(error).message }, true);
+      } finally {
+        setSending(false);
+      }
+    },
+    [appendMessage, budgets, categories, profile, sending, updateMessage]
+  );
+
+  const handleRetry = useCallback(
+    (failedCoachId: string) => {
+      const list = useCoachStore.getState().messages;
+      const idx = list.findIndex((m) => m.id === failedCoachId);
+      const prevUser = idx > 0 ? list.slice(0, idx).reverse().find((m) => m.role === 'user') : undefined;
+      if (prevUser) void askCoach(prevUser.text);
+    },
+    [askCoach]
+  );
+
+  const handleClear = useCallback(() => {
+    void hapticSelection();
+    clearHistory();
+    showToast({ message: 'Cleared coach chat history', variant: 'info' });
+  }, [clearHistory]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: CoachMessage }) => <CoachMessageRow message={item} onRetry={handleRetry} />,
+    [handleRetry]
+  );
+
+  const keyExtractor = useCallback((item: CoachMessage) => item.id, []);
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'padding' : undefined} style={styles.flex}>
+      <GlassHeader
+        rightAction={
+          messages.length > 0 ? (
+            <PressableScale accessibilityLabel="Clear chat history" onPress={handleClear} style={styles.clearBtn}>
+              <Trash2 size={18} color={theme.colors.textSecondary} strokeWidth={1.75} />
+            </PressableScale>
+          ) : undefined
+        }
+        subtitle="Grounded in your monthly numbers"
+        title="Coach"
+      />
+      <OfflinePill />
+
+      <View style={[styles.bodyWrap, isTablet ? styles.tabletWrap : undefined]}>
+        <FlashList
+          ref={listRef}
+          contentContainerStyle={styles.listContent}
+          data={messages}
+          keyExtractor={keyExtractor}
+          ListHeaderComponent={
+            <Card style={styles.heroCard} variant="hero">
+              <View style={styles.heroHeader}>
+                <Sparkles size={19} color={theme.colors.accent} strokeWidth={1.75} />
+                <Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold }]}>
+                  Ask about your money
+                </Text>
+              </View>
+              <Text style={[styles.heroCopy, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
+                Lumen Coach checks your summaries, budgets, goals, and top merchants — never raw clutter.
+              </Text>
+              <View style={styles.chipsWrap}>
+                {COACH_SUGGESTED_PROMPTS.map((prompt) => (
+                  <Chip key={prompt} label={prompt} onPress={() => void askCoach(prompt)} />
+                ))}
+              </View>
+            </Card>
+          }
+          renderItem={renderItem}
+          showsVerticalScrollIndicator={false}
+        />
+
+        <View style={[styles.inputBar, { backgroundColor: theme.colors.glassElevated, borderColor: theme.colors.glassBorder, borderRadius: theme.radius.chip }]}>
+          <TextInput
+            accessibilityLabel="Ask Lumen Coach"
+            editable={!sending}
+            onChangeText={setDraft}
+            onSubmitEditing={() => void askCoach(draft)}
+            placeholder="Ask anything about your spending…"
+            placeholderTextColor={theme.colors.textMuted}
+            returnKeyType="send"
+            style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
+            value={draft}
+          />
+          <PressableScale
+            accessibilityLabel="Send question to coach"
+            disabled={sending || draft.trim().length === 0}
+            onPress={() => void askCoach(draft)}
+            style={[styles.sendTouch, sending || draft.trim().length === 0 ? styles.sendDisabled : undefined]}
+          >
+            <LinearGradient colors={[theme.colors.gradient[0], theme.colors.gradient[1]]} end={{ x: 1, y: 1 }} start={{ x: 0, y: 0 }} style={styles.sendBtn}>
+              <ArrowUp size={18} color="#F5F7FF" strokeWidth={2} />
+            </LinearGradient>
+          </PressableScale>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+export default function CoachScreen() {
+  return (
+    <ErrorBoundary routeName="Coach">
+      <CoachScreenContent />
+    </ErrorBoundary>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  clearBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  bodyWrap: { flex: 1, paddingHorizontal: 16, paddingBottom: 12 },
+  tabletWrap: { maxWidth: 860, width: '100%', alignSelf: 'center', paddingHorizontal: 28 },
+  listContent: { paddingTop: 14, paddingBottom: 16 },
+  heroCard: { marginBottom: 16 },
+  heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  heroTitle: { fontSize: 19, letterSpacing: -0.3 },
+  heroCopy: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  inputBar: { minHeight: 54, borderWidth: 1, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  input: { flex: 1, minHeight: 48, fontSize: 14 },
+  sendTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  sendDisabled: { opacity: 0.45 },
+  sendBtn: { width: 38, height: 38, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+});

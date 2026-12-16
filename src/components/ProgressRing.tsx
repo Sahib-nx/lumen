@@ -1,19 +1,18 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Canvas, Path, Skia, SweepGradient, vec } from '@shopify/react-native-skia';
-import {
-  Easing,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { Easing, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { getHealthRingColors } from '@/lib/utils/formatters';
 import { useTheme } from '@/theme';
+
+export { getHealthRingColors };
 
 export interface ProgressRingProps {
   progress: number;
   size?: number;
   strokeWidth?: number;
+  colorMode?: 'gradient' | 'health';
   centerLabel?: string;
   centerSublabel?: string;
   children?: ReactNode;
@@ -23,6 +22,7 @@ export function ProgressRing({
   progress,
   size = 112,
   strokeWidth = 10,
+  colorMode = 'gradient',
   centerLabel,
   centerSublabel,
   children,
@@ -34,13 +34,15 @@ export function ProgressRing({
 
   useEffect(() => {
     if (reducedMotion) {
-      animatedEnd.value = clamped;
+      animatedEnd.set(clamped);
       return;
     }
-    animatedEnd.value = withTiming(clamped, {
-      duration: 750,
-      easing: Easing.out(Easing.cubic),
-    });
+    animatedEnd.set(
+      withTiming(clamped, {
+        duration: 750,
+        easing: Easing.out(Easing.cubic),
+      })
+    );
   }, [animatedEnd, clamped, reducedMotion]);
 
   const center = size / 2;
@@ -61,6 +63,11 @@ export function ProgressRing({
       .detach();
   }, [radius, strokeWidth]);
 
+  const sweepColors =
+    colorMode === 'health'
+      ? [...getHealthRingColors(progress, theme.colors)]
+      : [theme.colors.gradient[0], theme.colors.gradient[1], theme.colors.gradient[0]];
+
   return (
     <View style={[styles.container, { width: size, height: size }]}>
       <Canvas style={StyleSheet.absoluteFill}>
@@ -79,10 +86,7 @@ export function ProgressRing({
           strokeWidth={strokeWidth}
           style="stroke"
         >
-          <SweepGradient
-            c={vec(center, center)}
-            colors={[theme.colors.gradient[0], theme.colors.gradient[1], theme.colors.gradient[0]]}
-          />
+          <SweepGradient c={vec(center, center)} colors={sweepColors} />
         </Path>
       </Canvas>
 
@@ -117,21 +121,8 @@ export function ProgressRing({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  center: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: {
-    fontSize: 20,
-    letterSpacing: -0.4,
-    fontVariant: ['tabular-nums'],
-  },
-  sublabel: {
-    fontSize: 12,
-    marginTop: 2,
-  },
+  container: { alignItems: 'center', justifyContent: 'center' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  label: { fontSize: 20, letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  sublabel: { fontSize: 12, marginTop: 2 },
 });

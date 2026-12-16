@@ -42,6 +42,7 @@ export interface Category {
   emoji: string;
   color: string;
   isDefault: boolean;
+  sortOrder?: number;
 }
 
 export type TransactionType = 'expense' | 'income';

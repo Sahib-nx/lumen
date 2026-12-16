@@ -1,30 +1,39 @@
-import { useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Sparkles } from 'lucide-react-native';
+import { ChevronRight, Plus, Receipt } from 'lucide-react-native';
 
 import {
-  AnimatedNumber,
-  AppButton,
+  BottomSheet,
   Card,
-  Chip,
+  EmptyState,
   ErrorBoundary,
   GlassHeader,
   OfflinePill,
   PressableScale,
-  ProgressRing,
   Skeleton,
   SyncingDot,
 } from '@/components';
 import { useBudgets } from '@/features/budgets/api';
 import { useCategories } from '@/features/categories/api';
+import { AiQuickLogBar } from '@/features/home/AiQuickLogBar';
+import { HomeHeroCard } from '@/features/home/HomeHeroCard';
+import { TopCategoriesCard } from '@/features/home/TopCategoriesCard';
 import { useProfile } from '@/features/profile/api';
-import { addTransaction, useSummary } from '@/features/transactions/api';
+import { useSummary, useTransactions } from '@/features/transactions/api';
+import { QuickAddSheet } from '@/features/transactions/QuickAddSheet';
+import { TransactionDetailPane } from '@/features/transactions/TransactionDetailPane';
+import { TransactionRow } from '@/features/transactions/TransactionRow';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { showToast } from '@/lib/toastStore';
-import { fromMinorUnits, getMonthKey } from '@/lib/utils/date';
+import {
+  fromMinorUnits,
+  getMonthKey,
+  getRemainingDaysInMonth,
+  getTimeOfDayGreeting,
+} from '@/lib/utils/date';
 import { useTheme } from '@/theme';
-import { CURRENCY_MAP } from '@/types/finance';
+import { CURRENCY_MAP, type ExpenseTransaction } from '@/types/finance';
 
 function HomeTabContent() {
   const { theme } = useTheme();
@@ -33,146 +42,136 @@ function HomeTabContent() {
   const currentMonth = useMemo(() => getMonthKey(), []);
 
   const { profile, loading: profileLoading, hasPendingWrites: profileSyncing } = useProfile();
-  const { summary, hasPendingWrites: summarySyncing } = useSummary(currentMonth);
+  const { summary, loading: summaryLoading, hasPendingWrites: summarySyncing } =
+    useSummary(currentMonth);
   const { budgets } = useBudgets(currentMonth);
   const { categories } = useCategories();
+  const { transactions, loading: txLoading } = useTransactions({ month: currentMonth, pageSize: 5 });
 
-  const currencyMeta = CURRENCY_MAP[profile?.currency ?? 'INR'];
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<ExpenseTransaction | null>(null);
+
+  const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
   const overallBudget = budgets.find((item) => item.categoryId === 'overall');
-  const budgetMajor = overallBudget
-    ? fromMinorUnits(overallBudget.limit, currencyMeta.minorMultiplier)
-    : 0;
-  const spentMajor = fromMinorUnits(summary.totalSpent, currencyMeta.minorMultiplier);
-  const remainingMajor = Math.max(0, budgetMajor - spentMajor);
-  const progress = budgetMajor > 0 ? Math.min(1, spentMajor / budgetMajor) : 0;
-
-  const handleQuickDemoLog = useCallback(() => {
-    const sampleMinor = 240 * currencyMeta.minorMultiplier;
-    addTransaction({
-      amount: sampleMinor,
-      type: 'expense',
-      categoryId: 'food',
-      merchant: 'Lunch Spot',
-      note: 'Quick sample expense',
-      date: new Date(),
-      source: 'manual',
-    });
-    showToast({
-      message: `Nice — ${currencyMeta.symbol}240 logged for lunch 🍔`,
-      variant: 'success',
-    });
-  }, [currencyMeta.minorMultiplier, currencyMeta.symbol]);
-
-  const greetingName = profile?.name?.split(' ')[0] ?? 'there';
+  const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
+  const spentMinor = summary.totalSpent;
+  const leftMinor = Math.max(0, budgetMinor - spentMinor);
+  const daysLeft = useMemo(() => getRemainingDaysInMonth(), []);
+  const safeDailyMajor = Math.round(fromMinorUnits(leftMinor, currency.minorMultiplier) / daysLeft);
+  const progress = budgetMinor > 0 ? spentMinor / budgetMinor : 0;
+  const greeting = getTimeOfDayGreeting(profile?.name?.split(' ')[0] ?? 'there');
 
   return (
     <View style={styles.flex}>
       <GlassHeader
-        subtitle={`Good day, ${greetingName}`}
+        rightAction={<SyncingDot visible={profileSyncing || summarySyncing} />}
+        subtitle={greeting}
         title="Lumen"
-        rightAction={
-          <View style={styles.headerActions}>
-            <SyncingDot visible={profileSyncing || summarySyncing} />
-            <PressableScale
-              accessibilityLabel="Open UI gallery"
-              onPress={() => router.push('/dev/gallery')}
-              style={[
-                styles.galleryBtn,
-                {
-                  backgroundColor: theme.colors.glassElevated,
-                  borderColor: theme.colors.glassBorder,
-                  borderRadius: theme.radius.chip,
-                },
-              ]}
-            >
-              <Sparkles size={18} color={theme.colors.accent} strokeWidth={1.75} />
-            </PressableScale>
-          </View>
-        }
       />
-
       <OfflinePill />
 
       <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          isTablet ? styles.tabletScrollContent : undefined,
-        ]}
+        contentContainerStyle={[styles.scrollContent, isTablet ? styles.tabletScroll : undefined]}
         showsVerticalScrollIndicator={false}
       >
-        <Card variant="hero" style={styles.heroCard}>
-          {profileLoading ? (
-            <View style={styles.heroSkeleton}>
-              <Skeleton borderRadius={12} height={16} width="45%" />
-              <Skeleton borderRadius={16} height={46} width="60%" />
-              <Skeleton borderRadius={12} height={14} width="75%" />
-            </View>
-          ) : (
-            <View style={styles.heroRow}>
-              <View style={styles.heroNumbers}>
-                <Text
-                  style={[
-                    styles.eyebrow,
-                    { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
-                  ]}
-                >
-                  {budgetMajor > 0 ? 'REMAINING THIS MONTH' : 'SPENT THIS MONTH'}
+        <HomeHeroCard
+          budgetMinor={budgetMinor}
+          currency={currency}
+          daysLeft={daysLeft}
+          leftMinor={leftMinor}
+          loading={profileLoading || summaryLoading}
+          progress={progress}
+          safeDailyMajor={safeDailyMajor}
+          spentMinor={spentMinor}
+        />
+
+        <AiQuickLogBar
+          categories={categories}
+          currency={currency}
+          onPressScan={() => router.push('/scan')}
+        />
+
+        <View style={[styles.grid, isTablet ? styles.tabletGrid : undefined]}>
+          <View style={styles.gridCol}>
+            <TopCategoriesCard
+              byCategory={summary.byCategory}
+              categories={categories}
+              currency={currency}
+              loading={summaryLoading}
+            />
+          </View>
+
+          <View style={styles.gridCol}>
+            <Card>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+                  Recent Activity
                 </Text>
-                <AnimatedNumber
-                  prefix={currencyMeta.symbol}
-                  value={budgetMajor > 0 ? Math.round(remainingMajor) : Math.round(spentMajor)}
-                />
-                <Text
-                  style={[
-                    styles.microCopy,
-                    { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
-                  ]}
-                >
-                  {budgetMajor > 0
-                    ? `${currencyMeta.symbol}${Math.round(spentMajor).toLocaleString()} spent of ${currencyMeta.symbol}${Math.round(budgetMajor).toLocaleString()} budget`
-                    : `${categories.length} categories synced offline`}
-                </Text>
+                <PressableScale onPress={() => router.navigate('/(tabs)/activity')} style={styles.seeAllBtn}>
+                  <Text style={{ color: theme.colors.accent, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 13 }}>
+                    See all
+                  </Text>
+                  <ChevronRight size={15} color={theme.colors.accent} strokeWidth={1.75} />
+                </PressableScale>
               </View>
-              <ProgressRing
-                centerLabel={`${Math.round(progress * 100)}%`}
-                centerSublabel="Used"
-                progress={progress}
-                size={96}
-              />
-            </View>
-          )}
 
-          <View style={styles.heroActions}>
-            <AppButton
-              icon={<Sparkles size={16} color="#F5F7FF" strokeWidth={1.75} />}
-              label={`Test Log ${currencyMeta.symbol}240`}
-              onPress={handleQuickDemoLog}
-              variant="primary"
-            />
-            <AppButton
-              label="UI Gallery"
-              onPress={() => router.push('/dev/gallery')}
-              variant="secondary"
-            />
+              {txLoading ? (
+                <View style={styles.skeletonCol}>
+                  {[0, 1, 2].map((idx) => (
+                    <Skeleton key={idx} borderRadius={16} height={64} />
+                  ))}
+                </View>
+              ) : transactions.length === 0 ? (
+                <EmptyState
+                  actionLabel="Add First Expense"
+                  icon={<Receipt size={22} color={theme.colors.accent} strokeWidth={1.75} />}
+                  message="No transactions yet this month. Tap + to log in seconds."
+                  onAction={() => setQuickAddOpen(true)}
+                />
+              ) : (
+                transactions.slice(0, 5).map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    category={categories.find((c) => c.id === tx.categoryId)}
+                    currency={currency}
+                    onPress={setSelectedTx}
+                    transaction={tx}
+                  />
+                ))
+              )}
+            </Card>
           </View>
-        </Card>
-
-        <Card>
-          <Text
-            style={[
-              styles.sectionTitle,
-              { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold },
-            ]}
-          >
-            Seeded Categories ({categories.length})
-          </Text>
-          <View style={styles.chipsRow}>
-            {categories.slice(0, 6).map((cat) => (
-              <Chip key={cat.id} emoji={cat.emoji} label={cat.name} />
-            ))}
-          </View>
-        </Card>
+        </View>
       </ScrollView>
+
+      <View pointerEvents="box-none" style={styles.fabWrap}>
+        <PressableScale
+          accessibilityLabel="Quick add transaction"
+          onPress={() => setQuickAddOpen(true)}
+          style={[styles.fab, theme.shadows.primaryGlow]}
+        >
+          <LinearGradient
+            colors={[theme.colors.gradient[0], theme.colors.gradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.fabGradient}
+          >
+            <Plus size={26} color="#F5F7FF" strokeWidth={2} />
+          </LinearGradient>
+        </PressableScale>
+      </View>
+
+      <QuickAddSheet categories={categories} currency={currency} onClose={() => setQuickAddOpen(false)} visible={quickAddOpen} />
+
+      <BottomSheet onClose={() => setSelectedTx(null)} title="Transaction Detail" visible={Boolean(selectedTx)}>
+        <TransactionDetailPane
+          categories={categories}
+          currency={currency}
+          onDeleted={() => setSelectedTx(null)}
+          onSaved={() => setSelectedTx(null)}
+          transaction={selectedTx}
+        />
+      </BottomSheet>
     </View>
   );
 }
@@ -187,23 +186,16 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  galleryBtn: {
-    minHeight: 48,
-    minWidth: 48,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: { padding: 16, gap: 16, paddingBottom: 32 },
-  tabletScrollContent: { paddingHorizontal: 28, maxWidth: 920, width: '100%', alignSelf: 'center' },
-  heroCard: { width: '100%' },
-  heroSkeleton: { gap: 10 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
-  heroNumbers: { flex: 1, gap: 6 },
-  eyebrow: { fontSize: 12, letterSpacing: 0.8 },
-  microCopy: { fontSize: 13, lineHeight: 18 },
-  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 18 },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sectionTitle: { fontSize: 16, marginBottom: 12 },
+  scrollContent: { padding: 16, gap: 16, paddingBottom: 96 },
+  tabletScroll: { paddingHorizontal: 28, maxWidth: 1080, width: '100%', alignSelf: 'center' },
+  skeletonCol: { gap: 10 },
+  grid: { gap: 16 },
+  tabletGrid: { flexDirection: 'row', alignItems: 'flex-start' },
+  gridCol: { flex: 1 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sectionTitle: { fontSize: 16 },
+  seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, justifyContent: 'center' },
+  fabWrap: { position: 'absolute', right: 20, bottom: 20 },
+  fab: { width: 60, height: 60, borderRadius: 999, overflow: 'hidden' },
+  fabGradient: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

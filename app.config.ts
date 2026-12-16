@@ -51,6 +51,22 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
       '@react-native-google-signin/google-signin',
+      'expo-camera',
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Allow Lumen to select receipt photos from your gallery.',
+          cameraPermission: 'Allow Lumen to capture receipt photos.',
+        },
+      ],
+      [
+        'expo-speech-recognition',
+        {
+          microphonePermission: 'Allow Lumen to hear your voice expenses.',
+          speechRecognitionPermission: 'Allow Lumen to convert voice expenses to text.',
+          androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
+        },
+      ],
       './plugins/withAndroidSigning',
     ],
     experiments: {

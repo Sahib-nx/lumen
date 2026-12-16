@@ -70,3 +70,19 @@ export function formatGroupedNumber(num: number, decimals = 0): string {
   const sign = isNegative ? '-' : '';
   return decimalPart !== undefined ? `${sign}${grouped}.${decimalPart}` : `${sign}${grouped}`;
 }
+
+/**
+ * Returns budget health sweep colors (green -> amber -> red) based on progress ratio.
+ */
+export function getHealthRingColors(
+  progress: number,
+  colors: { success: string; warning: string; danger: string }
+): readonly string[] {
+  if (progress >= 0.95) {
+    return [colors.danger, '#FB7185', colors.danger];
+  }
+  if (progress >= 0.7) {
+    return [colors.warning, '#FB923C', colors.warning];
+  }
+  return [colors.success, '#22D3EE', colors.success];
+}

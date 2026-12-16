@@ -149,6 +149,9 @@ function AppShell() {
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
+          <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
+          <Stack.Screen name="settings/budgets" options={{ headerShown: false }} />
           <Stack.Screen name="dev/gallery" options={{ headerShown: false }} />
         </Stack>
         <ToastHost />

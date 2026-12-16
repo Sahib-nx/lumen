@@ -1,6 +1,7 @@
 import { getAI, GoogleAIBackend, type AI } from '@react-native-firebase/ai';
 import { getApp, getApps, type ReactNativeFirebase } from '@react-native-firebase/app';
 import {
+  getToken,
   initializeAppCheck,
   ReactNativeFirebaseAppCheckProvider,
   type AppCheck,
@@ -57,6 +58,16 @@ export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
     provider: appCheckProvider,
     isTokenAutoRefreshEnabled: true,
   });
+
+  if (__DEV__) {
+    void getToken(appCheck, false)
+      .then((result) => {
+        console.info('[Lumen AppCheck] Debug token:', result.token);
+      })
+      .catch((error: unknown) => {
+        console.warn('[Lumen AppCheck] Unable to read debug token:', error);
+      });
+  }
 
   const auth = getAuth(app);
   const firestore = initializeFirestore(app, {
