@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/Sahib-nx/lumen/compare/v1.5.2...v1.6.0) (2026-12-16)
+
+### Features
+
+* add balances, recurring, udhaar, share OCR, and price book ([df3a987](https://github.com/Sahib-nx/lumen/commit/df3a98746dfe11419f3fce951f710e73e555f827))
+
 ## [1.5.2](https://github.com/Sahib-nx/lumen/compare/v1.5.1...v1.5.2) (2026-12-16)
 
 ### Bug Fixes
