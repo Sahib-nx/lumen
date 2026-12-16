@@ -14,13 +14,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { type AppButtonState, ErrorBoundary, PressableScale } from '@/components';
 import { useAuthStore } from '@/features/auth/authStore';
 import { BudgetSlide } from '@/features/onboarding/BudgetSlide';
+import { GeminiOptionalSlide } from '@/features/onboarding/GeminiOptionalSlide';
 import { CurrencySlide, WelcomeSlide } from '@/features/onboarding/OnboardingSlides';
 import { saveOnboardingProfile } from '@/features/profile/api';
 import { toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import { CURRENCY_MAP, type CurrencyCode } from '@/types/finance';
 
-const TOTAL_SLIDES = 3;
+const TOTAL_SLIDES = 4;
 
 function OnboardingContent() {
   const { theme } = useTheme();
@@ -96,7 +97,7 @@ function OnboardingContent() {
     <SafeAreaView style={styles.flex} onLayout={handleLayout}>
       <View style={styles.topBar}>
         <View style={styles.dotsRow}>
-          {[0, 1, 2].map((index) => {
+          {[0, 1, 2, 3].map((index) => {
             const active = index === activeIndex;
             return (
               <View
@@ -150,6 +151,12 @@ function OnboardingContent() {
             onChangeBudget={setBudgetText}
             onChangeIncome={setIncomeText}
             onChangeName={setName}
+            onFinish={() => goToSlide(3)}
+            saveState="idle"
+            width={containerWidth}
+          />
+          <GeminiOptionalSlide
+            error={saveError}
             onFinish={() => void handleComplete(false)}
             saveState={saveState}
             width={containerWidth}

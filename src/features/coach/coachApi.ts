@@ -1,4 +1,4 @@
-import { mapToAiServiceError, startAiTextStream } from '@/lib/ai';
+import { mapToAiServiceError, streamAiText } from '@/lib/ai';
 
 import type { CompactCoachContext } from './coachContext';
 import type { CoachMessage } from './coachStore';
@@ -12,10 +12,10 @@ export const COACH_SUGGESTED_PROMPTS = [
 
 function buildCoachSystemInstruction(context: CompactCoachContext): string {
   return [
-    `You are Lumen Coach, a friendly, honest, concise Indian personal-finance coach talking to ${context.userName}.`,
+    `You are Luma Coach, a friendly, honest, concise Indian personal-finance coach talking to ${context.userName}.`,
     `Always cite the user's real numbers in ${context.currencySymbol} (${context.currencyCode}).`,
+    'Every answer must combine (1) a specific observation using the user numbers, (2) why it matters, and (3) one concrete suggested action.',
     'Keep answers punchy (under 160 words unless asked for a detailed plan) using clean markdown bullets and bold highlights.',
-    'If a goal/budget is tight, give practical concrete steps rather than generic advice.',
     'User financial snapshot JSON (all monetary numbers are in major currency units):',
     JSON.stringify(context),
   ].join('\n');
@@ -38,27 +38,11 @@ export async function streamCoachReply(params: {
   ].join('\n');
 
   try {
-    const result = await startAiTextStream({
+    return await streamAiText({
       systemInstruction: buildCoachSystemInstruction(params.context),
       prompt,
+      onChunk: params.onChunk,
     });
-
-    let fullText = '';
-    for await (const chunk of result.stream) {
-      const partText = chunk.text();
-      if (partText) {
-        fullText += partText;
-        params.onChunk(fullText);
-      }
-    }
-
-    if (!fullText.trim()) {
-      const finalResponse = await result.response;
-      fullText = finalResponse.text();
-      params.onChunk(fullText);
-    }
-
-    return fullText.trim();
   } catch (error: unknown) {
     throw mapToAiServiceError(error);
   }

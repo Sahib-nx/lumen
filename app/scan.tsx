@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Skeleton } from '@/components';
+import { ErrorBoundary, Skeleton } from '@/components';
 
 const LazyReceiptScannerScreen = lazy(
   () => import('@/features/scan/ReceiptScannerScreen')
@@ -19,9 +19,11 @@ function ScanSkeletonFallback() {
 
 export default function ScanRoute() {
   return (
-    <Suspense fallback={<ScanSkeletonFallback />}>
-      <LazyReceiptScannerScreen />
-    </Suspense>
+    <ErrorBoundary routeName="ScanReceipt">
+      <Suspense fallback={<ScanSkeletonFallback />}>
+        <LazyReceiptScannerScreen />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

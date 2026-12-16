@@ -1,7 +1,14 @@
-import { Schema, type ObjectSchema } from '@react-native-firebase/ai';
 import { z } from 'zod';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface GeminiSchemaNode {
+  type: 'OBJECT' | 'ARRAY' | 'STRING' | 'NUMBER' | 'INTEGER' | 'BOOLEAN';
+  properties?: Record<string, GeminiSchemaNode>;
+  required?: string[];
+  items?: GeminiSchemaNode;
+  enum?: string[];
+}
 
 export const AiExtractedExpenseSchema = z.object({
   amountMajor: z.number().finite().positive(),
@@ -33,44 +40,63 @@ export const ReceiptScanOutputSchema = z.object({
   confidence: z.number().finite().min(0).max(1),
 });
 
-export function buildMagicLogGeminiSchema(): ObjectSchema {
-  return Schema.object({
+export function buildMagicLogGeminiSchema(): GeminiSchemaNode {
+  return {
+    type: 'OBJECT',
+    required: ['items'],
     properties: {
-      items: Schema.array({
-        items: Schema.object({
+      items: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          required: ['amountMajor', 'type', 'categoryId', 'merchant', 'dateIso', 'note', 'confidence'],
           properties: {
-            amountMajor: Schema.number(),
-            type: Schema.enumString({ enum: ['expense', 'income'] }),
-            categoryId: Schema.string(),
-            merchant: Schema.string(),
-            dateIso: Schema.string(),
-            note: Schema.string(),
-            confidence: Schema.number(),
+            amountMajor: { type: 'NUMBER' },
+            type: { type: 'STRING', enum: ['expense', 'income'] },
+            categoryId: { type: 'STRING' },
+            merchant: { type: 'STRING' },
+            dateIso: { type: 'STRING' },
+            note: { type: 'STRING' },
+            confidence: { type: 'NUMBER' },
           },
-        }),
-      }),
+        },
+      },
     },
-  });
+  };
 }
 
-export function buildReceiptGeminiSchema(): ObjectSchema {
-  return Schema.object({
+export function buildReceiptGeminiSchema(): GeminiSchemaNode {
+  return {
+    type: 'OBJECT',
+    required: [
+      'merchant',
+      'dateIso',
+      'totalMajor',
+      'taxMajor',
+      'lineItems',
+      'suggestedCategoryId',
+      'note',
+      'confidence',
+    ],
     properties: {
-      merchant: Schema.string(),
-      dateIso: Schema.string(),
-      totalMajor: Schema.number(),
-      taxMajor: Schema.number(),
-      lineItems: Schema.array({
-        items: Schema.object({
+      merchant: { type: 'STRING' },
+      dateIso: { type: 'STRING' },
+      totalMajor: { type: 'NUMBER' },
+      taxMajor: { type: 'NUMBER' },
+      lineItems: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          required: ['name', 'amountMajor'],
           properties: {
-            name: Schema.string(),
-            amountMajor: Schema.number(),
+            name: { type: 'STRING' },
+            amountMajor: { type: 'NUMBER' },
           },
-        }),
-      }),
-      suggestedCategoryId: Schema.string(),
-      note: Schema.string(),
-      confidence: Schema.number(),
+        },
+      },
+      suggestedCategoryId: { type: 'STRING' },
+      note: { type: 'STRING' },
+      confidence: { type: 'NUMBER' },
     },
-  });
+  };
 }

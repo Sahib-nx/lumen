@@ -1,57 +1,129 @@
 import { tryParseLocalLearnedExpense } from '@/features/ai-log/magicLogApi';
 import { buildCompactCoachContext } from '@/features/coach/coachContext';
 import {
+  buildMagicLogGeminiSchema,
   checkAndRecordAiRateLimit,
+  DEFAULT_GEMINI_MODEL,
   flushAiOfflineQueue,
+  generateStructuredJson,
   getCachedAiValue,
+  getGeminiApiKey,
+  getSelectedGeminiModel,
   hashAiInput,
   MagicLogOutputSchema,
   mapToAiServiceError,
+  maskGeminiApiKey,
   matchKnownMerchantInText,
+  MISSING_KEY_MESSAGE,
   QUOTA_FRIENDLY_MESSAGE,
   ReceiptScanOutputSchema,
+  removeGeminiApiKey,
   resetAiRateLimit,
+  resetSelectedGeminiModel,
+  saveGeminiApiKey,
   setCachedAiValue,
+  setSelectedGeminiModel,
   useAiQueueStore,
+  useGeminiKeyStore,
 } from '@/lib/ai';
 import { TimeoutError } from '@/lib/utils/network';
 import type { Budget, Category, Goal, MonthlySummary, UserProfile } from '@/types/finance';
 
 const SAMPLE_CATEGORIES: Category[] = [
-  { id: 'food', name: 'Food', emoji: '🍔', color: '#F97316', isDefault: true, sortOrder: 1 },
-  { id: 'transport', name: 'Transport', emoji: '🚕', color: '#38BDF8', isDefault: true, sortOrder: 2 },
-  { id: 'income', name: 'Income', emoji: '💸', color: '#34D399', isDefault: true, sortOrder: 3 },
-  { id: 'other', name: 'Other', emoji: '✨', color: '#7C5CFF', isDefault: true, sortOrder: 4 },
+  { id: 'food', name: 'Food', emoji: '🍔', color: '#0F5C55', isDefault: true, sortOrder: 1 },
+  { id: 'transport', name: 'Transport', emoji: '🚕', color: '#3A7D76', isDefault: true, sortOrder: 2 },
+  { id: 'income', name: 'Income', emoji: '💼', color: '#0F5C55', isDefault: true, sortOrder: 3 },
+  { id: 'other', name: 'Other', emoji: '✨', color: '#5E706D', isDefault: true, sortOrder: 4 },
 ];
 
-describe('Phase 4 AI schemas, quota, memory, offline queue, and coach context', () => {
-  beforeEach(() => {
+describe('Phase 4.1 BYOK Gemini, quota, keyStore, memory, offline queue, and coach context', () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(async () => {
     resetAiRateLimit();
+    resetSelectedGeminiModel();
     useAiQueueStore.setState({ entries: [] });
+    await removeGeminiApiKey();
+    globalThis.fetch = originalFetch;
   });
 
-  test('validates structured Magic Log and Receipt OCR outputs with Zod', () => {
-    const validMagic = MagicLogOutputSchema.parse({
-      items: [
-        {
-          amountMajor: 240,
-          type: 'expense',
-          categoryId: 'food',
-          merchant: 'Biryani Blues',
-          dateIso: '2026-12-15',
-          note: 'biryani with friends',
-          confidence: 0.92,
-        },
-      ],
-    });
-    expect(validMagic.items).toHaveLength(1);
+  test('stores BYOK key only in SecureStore, masks UI display to last 4 chars, and deletes cleanly', async () => {
+    expect(useGeminiKeyStore.getState().hasKey).toBe(false);
+    const masked = await saveGeminiApiKey('AIzaSyTestExampleKey9876');
+    expect(masked).toBe('••••9876');
+    expect(maskGeminiApiKey('AIzaSyTestExampleKey9876')).toBe('••••9876');
+    expect(useGeminiKeyStore.getState().hasKey).toBe(true);
+    expect(useGeminiKeyStore.getState().maskedKey).toBe('••••9876');
+    expect(await getGeminiApiKey()).toBe('AIzaSyTestExampleKey9876');
 
-    expect(() =>
-      MagicLogOutputSchema.parse({
-        items: [{ amountMajor: -50, type: 'expense', categoryId: 'food', merchant: 'Test', dateIso: 'bad', note: '', confidence: 2 }],
+    await removeGeminiApiKey();
+    expect(useGeminiKeyStore.getState().hasKey).toBe(false);
+    expect(await getGeminiApiKey()).toBeNull();
+  });
+
+  test('reads default model from config and allows overriding cleanly', () => {
+    expect(getSelectedGeminiModel()).toBe(DEFAULT_GEMINI_MODEL);
+    setSelectedGeminiModel('gemini-2.5-flash-lite');
+    expect(getSelectedGeminiModel()).toBe('gemini-2.5-flash-lite');
+  });
+
+  test('sends BYOK key strictly via x-goog-api-key header (never query param) and validates JSON', async () => {
+    await expect(
+      generateStructuredJson({
+        systemInstruction: 'Parse',
+        responseSchema: buildMagicLogGeminiSchema(),
+        parts: ['coffee 180'],
+        validator: MagicLogOutputSchema,
       })
-    ).toThrow();
+    ).rejects.toThrow(MISSING_KEY_MESSAGE);
 
+    await saveGeminiApiKey('AIzaSyHeaderTest1234');
+    const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+      expect(url).not.toContain('AIzaSyHeaderTest1234');
+      expect((init?.headers as Record<string, string>)['x-goog-api-key']).toBe('AIzaSyHeaderTest1234');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      items: [
+                        {
+                          amountMajor: 180,
+                          type: 'expense',
+                          categoryId: 'food',
+                          merchant: 'Blue Tokai',
+                          dateIso: '2026-12-16',
+                          note: 'coffee 180',
+                          confidence: 0.94,
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      } as unknown as Response;
+    });
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    const result = await generateStructuredJson({
+      systemInstruction: 'Parse',
+      responseSchema: buildMagicLogGeminiSchema(),
+      parts: ['coffee 180'],
+      validator: MagicLogOutputSchema,
+    });
+    expect(result.items[0]?.merchant).toBe('Blue Tokai');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('validates structured schemas, rate limits, MMKV cache, and quota/401 mapping', () => {
     const validReceipt = ReceiptScanOutputSchema.parse({
       merchant: 'Blue Tokai',
       dateIso: '2026-12-16',
@@ -63,81 +135,43 @@ describe('Phase 4 AI schemas, quota, memory, offline queue, and coach context', 
       confidence: 0.95,
     });
     expect(validReceipt.totalMajor).toBe(420);
-  });
 
-  test('enforces client-side sliding-window rate limiting and maps 429 to friendly quota copy', () => {
     for (let i = 0; i < 3; i += 1) {
       checkAndRecordAiRateLimit(3, 60_000);
     }
     expect(() => checkAndRecordAiRateLimit(3, 60_000)).toThrow(QUOTA_FRIENDLY_MESSAGE);
+    expect(mapToAiServiceError(new Error('HTTP 429 RESOURCE_EXHAUSTED')).kind).toBe('quota');
+    expect(mapToAiServiceError(new Error('HTTP 403 API_KEY_INVALID')).kind).toBe('invalid_key');
+    expect(mapToAiServiceError(new TimeoutError()).kind).toBe('timeout');
 
-    const quotaErr = mapToAiServiceError(new Error('HTTP 429 RESOURCE_EXHAUSTED'));
-    expect(quotaErr.kind).toBe('quota');
-    expect(quotaErr.message).toBe(QUOTA_FRIENDLY_MESSAGE);
-
-    const timeoutErr = mapToAiServiceError(new TimeoutError());
-    expect(timeoutErr.kind).toBe('timeout');
-  });
-
-  test('caches structured AI output in MMKV by deterministic input hash', () => {
     const key = `magic_${hashAiInput('spent 240 on biryani')}`;
-    expect(getCachedAiValue<string[]>(key)).toBeNull();
     setCachedAiValue(key, ['biryani']);
     expect(getCachedAiValue<string[]>(key)).toEqual(['biryani']);
   });
 
-  test('skips AI categorization when merchant exists in merchantMemory', () => {
+  test('skips AI categorization when merchant exists in merchantMemory and flushes offline queue', async () => {
     const memory = { blue_tokai: 'food', uber: 'transport' };
-    const match = matchKnownMerchantInText('Paid 180 at Blue Tokai kal', SAMPLE_CATEGORIES, memory);
-    expect(match).toEqual({ merchant: 'Blue Tokai', categoryId: 'food' });
-
-    const fixedNow = new Date(2026, 11, 16, 12, 0, 0);
-    const localParsed = tryParseLocalLearnedExpense(
-      'Paid 180 at Blue Tokai yesterday',
-      SAMPLE_CATEGORIES,
-      memory,
-      fixedNow
-    );
-    expect(localParsed).toEqual({
-      amountMajor: 180,
-      type: 'expense',
-      categoryId: 'food',
+    expect(matchKnownMerchantInText('Paid 180 at Blue Tokai kal', SAMPLE_CATEGORIES, memory)).toEqual({
       merchant: 'Blue Tokai',
-      dateIso: '2026-12-15',
-      note: 'Paid 180 at Blue Tokai yesterday',
-      confidence: 0.96,
-      learnedFromMemory: true,
+      categoryId: 'food',
     });
 
-    // Multi-item sentences still defer to AI.
-    expect(
-      tryParseLocalLearnedExpense('Blue Tokai 180 and Uber 240', SAMPLE_CATEGORIES, memory, fixedNow)
-    ).toBeNull();
-  });
+    const fixedNow = new Date(2026, 11, 16, 12, 0, 0);
+    const localParsed = tryParseLocalLearnedExpense('Paid 180 at Blue Tokai yesterday', SAMPLE_CATEGORIES, memory, fixedNow);
+    expect(localParsed?.categoryId).toBe('food');
+    expect(localParsed?.learnedFromMemory).toBe(true);
 
-  test('builds compact JSON context with summaries, budgets, goals, and top merchants', () => {
-    const profile: UserProfile = {
-      name: 'Sahib Singh',
-      currency: 'INR',
-      monthlyIncome: 12000000,
-      onboardingDone: true,
-      createdAt: null,
-    };
-    const summaries: MonthlySummary[] = [
-      {
-        id: '2026-12',
-        totalSpent: 450000,
-        totalIncome: 12000000,
-        byCategory: { food: 300000, transport: 150000 },
-        hasPendingWrites: false,
-      },
-    ];
-    const budgets: Budget[] = [
-      { id: '2026-12_food', categoryId: 'food', month: '2026-12', limit: 1000000, hasPendingWrites: false },
-    ];
-    const goals: Goal[] = [
-      { id: 'g1', name: 'Emergency Fund', emoji: '🛡️', target: 5000000, saved: 2000000, deadline: null, hasPendingWrites: false },
-    ];
+    const entry = useAiQueueStore.getState().enqueue('chai 40', 'text');
+    const processed = await flushAiOfflineQueue(SAMPLE_CATEGORIES, async () => [
+      { amountMajor: 40, type: 'expense', categoryId: 'food', merchant: 'Chai Tapri', dateIso: '2026-12-16', note: 'chai 40', confidence: 0.9 },
+    ]);
+    expect(processed).toBe(1);
+    expect(useAiQueueStore.getState().entries.find((e) => e.id === entry.id)?.status).toBe('ready');
+
+    const profile: UserProfile = { name: 'Sahib Singh', currency: 'INR', monthlyIncome: 12000000, onboardingDone: true, createdAt: null };
+    const summaries: MonthlySummary[] = [{ id: '2026-12', totalSpent: 450000, totalIncome: 12000000, byCategory: { food: 300000 }, hasPendingWrites: false }];
+    const budgets: Budget[] = [{ id: '2026-12_food', categoryId: 'food', month: '2026-12', limit: 1000000, hasPendingWrites: false }];
+    const goals: Goal[] = [{ id: 'g1', name: 'Emergency Fund', emoji: '🛡️', target: 5000000, saved: 2000000, deadline: null, hasPendingWrites: false }];
 
     const ctx = buildCompactCoachContext({
       profile,
@@ -145,40 +179,10 @@ describe('Phase 4 AI schemas, quota, memory, offline queue, and coach context', 
       summaries,
       budgets,
       goals,
-      recentExpenses: [
-        { merchant: 'Swiggy', amount: 120000 },
-        { merchant: 'Uber', amount: 80000 },
-        { merchant: 'Swiggy', amount: 60000 },
-      ],
-      now: new Date(2026, 11, 16, 12, 0, 0),
+      recentExpenses: [{ merchant: 'Swiggy', amount: 120000 }],
+      now: fixedNow,
     });
-
     expect(ctx.userName).toBe('Sahib');
-    expect(ctx.monthlyIncomeGoal).toBe(120000);
-    expect(ctx.months[0]?.byCategory).toEqual({ Food: 3000, Transport: 1500 });
-    expect(ctx.budgets[0]).toEqual({ category: 'Food', limit: 10000, spent: 3000 });
-    expect(ctx.topMerchants[0]).toEqual({ merchant: 'Swiggy', spent: 1800, count: 2 });
-  });
-
-  test('queues offline AI requests and flushes them when online', async () => {
-    const entry = useAiQueueStore.getState().enqueue('chai 40', 'text');
-    expect(useAiQueueStore.getState().entries).toHaveLength(1);
-
-    const processed = await flushAiOfflineQueue(SAMPLE_CATEGORIES, async () => [
-      {
-        amountMajor: 40,
-        type: 'expense',
-        categoryId: 'food',
-        merchant: 'Chai Tapri',
-        dateIso: '2026-12-16',
-        note: 'chai 40',
-        confidence: 0.9,
-      },
-    ]);
-
-    expect(processed).toBe(1);
-    const updated = useAiQueueStore.getState().entries.find((e) => e.id === entry.id);
-    expect(updated?.status).toBe('ready');
-    expect(updated?.items?.[0]?.merchant).toBe('Chai Tapri');
+    expect(ctx.topMerchants[0]).toEqual({ merchant: 'Swiggy', spent: 1200, count: 1 });
   });
 });

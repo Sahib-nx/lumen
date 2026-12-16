@@ -34,6 +34,8 @@ export function OfflinePill({ forceVisible = false }: OfflinePillProps) {
       style={styles.wrapper}
     >
       <View
+        accessibilityLiveRegion="polite"
+        accessibilityRole="text"
         style={[
           styles.pill,
           {
@@ -45,12 +47,13 @@ export function OfflinePill({ forceVisible = false }: OfflinePillProps) {
       >
         <WifiOff size={14} color={theme.colors.textSecondary} strokeWidth={1.75} />
         <Text
+          maxFontSizeMultiplier={2}
           style={[
             styles.text,
             { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiSemiBold },
           ]}
         >
-          Offline — changes will sync
+          Offline. Changes will sync.
         </Text>
       </View>
     </Animated.View>

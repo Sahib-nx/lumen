@@ -1,4 +1,6 @@
 export type AiErrorKind =
+  | 'missing_key'
+  | 'invalid_key'
   | 'quota'
   | 'offline'
   | 'timeout'
@@ -15,6 +17,10 @@ export class AiServiceError extends Error {
     this.kind = kind;
   }
 }
+
+export type GeminiRestPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
 
 export interface AiExtractedExpense {
   amountMajor: number;

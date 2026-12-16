@@ -148,14 +148,20 @@ export function AppButton({
             ) : state === 'success' ? (
               <>
                 <Check size={18} color={textColor} strokeWidth={2} />
-                <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+                <Text
+                  maxFontSizeMultiplier={2}
+                  style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}
+                >
                   {successLabel}
                 </Text>
               </>
             ) : (
               <>
                 {state === 'error' ? <AlertCircle size={18} color={textColor} strokeWidth={1.75} /> : icon}
-                <Text style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}>
+                <Text
+                  maxFontSizeMultiplier={2}
+                  style={[styles.label, { color: textColor, fontFamily: theme.fontFamilies.uiSemiBold }]}
+                >
                   {label}
                 </Text>
               </>
@@ -165,9 +171,17 @@ export function AppButton({
       </PressableScale>
       {state === 'error' && errorMessage ? (
         <Text
+          maxFontSizeMultiplier={2}
           style={[
             styles.errorText,
-            { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium },
+            {
+              color: theme.isDark ? theme.colors.textPrimary : theme.colors.coral,
+              backgroundColor: theme.isDark ? theme.colors.coral : 'transparent',
+              borderRadius: theme.isDark ? 6 : 0,
+              paddingHorizontal: theme.isDark ? 8 : 0,
+              paddingVertical: theme.isDark ? 4 : 0,
+              fontFamily: theme.fontFamilies.uiMedium,
+            },
           ]}
         >
           {errorMessage}

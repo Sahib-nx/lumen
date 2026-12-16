@@ -1,4 +1,3 @@
-import { getAI, GoogleAIBackend, type AI } from '@react-native-firebase/ai';
 import { getApp, getApps, type ReactNativeFirebase } from '@react-native-firebase/app';
 import {
   getToken,
@@ -14,6 +13,7 @@ import {
 
 import type { AppEnv } from '../env';
 import { getFirebaseRuntimeConfig, type FirebaseRuntimeConfig } from './config';
+import { initializeCrashReporting } from './crashlytics';
 
 const FIRESTORE_CACHE_BYTES = 50 * 1024 * 1024; // 50 MB sensible offline cache
 
@@ -22,7 +22,6 @@ export interface FirebaseServices {
   appCheck: AppCheck;
   auth: Auth;
   firestore: Firestore;
-  ai: AI;
   config: FirebaseRuntimeConfig;
 }
 
@@ -30,7 +29,7 @@ let cachedServices: FirebaseServices | null = null;
 
 /**
  * Initializes native React Native Firebase services (backed by google-services.json),
- * App Check, Auth, Firestore (with explicit 50 MB offline persistence), and Firebase AI Logic.
+ * App Check, Auth, and Firestore (with explicit 50 MB offline persistence).
  */
 export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
   if (cachedServices) {
@@ -74,14 +73,13 @@ export function initializeFirebaseServices(env: AppEnv): FirebaseServices {
     persistence: true,
     cacheSizeBytes: FIRESTORE_CACHE_BYTES,
   });
-  const ai = getAI(app, { backend: new GoogleAIBackend() });
+  initializeCrashReporting();
 
   cachedServices = {
     app,
     appCheck,
     auth,
     firestore,
-    ai,
     config: runtimeConfig,
   };
 

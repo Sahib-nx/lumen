@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Skeleton } from '@/components';
+import { ErrorBoundary, Skeleton } from '@/components';
 
 const LazyCoachScreen = lazy(() => import('@/features/coach/CoachScreen'));
 
@@ -17,9 +17,11 @@ function CoachSkeletonFallback() {
 
 export default function CoachTab() {
   return (
-    <Suspense fallback={<CoachSkeletonFallback />}>
-      <LazyCoachScreen />
-    </Suspense>
+    <ErrorBoundary routeName="Coach">
+      <Suspense fallback={<CoachSkeletonFallback />}>
+        <LazyCoachScreen />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

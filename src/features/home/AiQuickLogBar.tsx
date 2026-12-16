@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { useRouter } from 'expo-router';
 import { ArrowUp, Camera, Mic, Sparkles } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
@@ -8,12 +9,14 @@ import { MagicLogPreviewSheet } from '@/features/ai-log/MagicLogPreviewSheet';
 import { parseMagicLog } from '@/features/ai-log/magicLogApi';
 import { useVoiceLog } from '@/features/ai-log/useVoiceLog';
 import { VoiceWaveform } from '@/features/ai-log/VoiceWaveform';
+import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
 import {
   AiServiceError,
   flushAiOfflineQueue,
   mapToAiServiceError,
   syncMerchantMemoryCache,
   useAiQueueStore,
+  useGeminiKeyStore,
   type AiExtractedExpense,
 } from '@/lib/ai';
 import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
@@ -31,7 +34,10 @@ export interface AiQuickLogBarProps {
 
 export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogBarProps) {
   const { theme } = useTheme();
+  const router = useRouter();
   const netInfo = useNetInfo();
+  const hasKey = useGeminiKeyStore((state) => state.hasKey);
+  const keyInitialized = useGeminiKeyStore((state) => state.initialized);
   const [inputText, setInputText] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorBanner, setErrorBanner] = useState<{ message: string; lastText: string } | null>(null);
@@ -115,6 +121,15 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
     setPreviewItems(readyEntry.items);
     setPreviewOpen(true);
   }, [readyEntry]);
+
+  if (keyInitialized && !hasKey) {
+    return (
+      <ConnectGeminiPrompt
+        featureName="Magic Log, Voice & Receipt Scan"
+        onConnectPress={() => router.push('/connect-gemini')}
+      />
+    );
+  }
 
   return (
     <View style={styles.wrap}>

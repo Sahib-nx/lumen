@@ -109,6 +109,7 @@ function TransactionRowComponent({
 
   const rowCard = (
     <PressableScale
+      accessibilityLabel={`${titleText}, ${amountPrefix}${formattedAmount}, ${subtitleText}`}
       accessibilityRole="button"
       haptic="light"
       onPress={handlePress}
@@ -128,6 +129,7 @@ function TransactionRowComponent({
       <View style={styles.metaCol}>
         <View style={styles.titleRow}>
           <Text
+            maxFontSizeMultiplier={2}
             numberOfLines={1}
             style={[
               styles.title,
@@ -141,6 +143,7 @@ function TransactionRowComponent({
           ) : null}
         </View>
         <Text
+          maxFontSizeMultiplier={2}
           numberOfLines={1}
           style={[
             styles.subtitle,
@@ -153,6 +156,7 @@ function TransactionRowComponent({
 
       <View style={styles.amountCol}>
         <Text
+          maxFontSizeMultiplier={2}
           numberOfLines={1}
           style={[
             styles.amount,
@@ -166,6 +170,7 @@ function TransactionRowComponent({
           {formattedAmount}
         </Text>
         <Text
+          maxFontSizeMultiplier={2}
           numberOfLines={1}
           style={[
             styles.timeLabel,

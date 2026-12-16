@@ -27,8 +27,10 @@ export const envSchema = z.object({
     .string()
     .trim()
     .optional()
-    .transform((value) => (value && value.length > 0 ? value : 'gemini-2.5-flash')),
+    .transform((value) => (value && value.length > 0 ? value : 'gemini-3.5-flash-lite')),
   EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN: optionalTrimmedEnvVar(),
+  EXPO_PUBLIC_LATEST_MANIFEST_URL: optionalTrimmedEnvVar(),
+  EXPO_PUBLIC_UPDATES_URL: optionalTrimmedEnvVar(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -61,6 +63,8 @@ export function readRawEnv(): RawEnvInput {
     EXPO_PUBLIC_GEMINI_MODEL: process.env.EXPO_PUBLIC_GEMINI_MODEL,
     EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN:
       process.env.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN,
+    EXPO_PUBLIC_LATEST_MANIFEST_URL: process.env.EXPO_PUBLIC_LATEST_MANIFEST_URL,
+    EXPO_PUBLIC_UPDATES_URL: process.env.EXPO_PUBLIC_UPDATES_URL,
   };
 }
 

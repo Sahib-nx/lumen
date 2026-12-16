@@ -2,6 +2,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle } from 'lucide-react-native';
 
+import { recordNonFatalError } from '@/lib/firebase/crashlytics';
+
 import { AppButton } from './AppButton';
 import { Card } from './Card';
 
@@ -21,8 +23,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { error };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Route-level boundary prevents app crash and offers immediate recovery
+  componentDidCatch(error: Error, _info: ErrorInfo): void {
+    recordNonFatalError(error, this.props.routeName);
   }
 
   private handleRetry = (): void => {
@@ -40,10 +42,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <View style={styles.iconWrap}>
             <AlertTriangle size={24} color="#B93A34" strokeWidth={1.75} />
           </View>
-          <Text style={styles.title}>
-            {this.props.routeName ? `${this.props.routeName} hit a snag` : 'Something went wrong'}
+          <Text maxFontSizeMultiplier={2} style={styles.title}>
+            Something went wrong
           </Text>
-          <Text style={styles.message}>{this.state.error.message}</Text>
+          <Text maxFontSizeMultiplier={2} style={styles.message}>
+            {this.props.routeName
+              ? `${this.props.routeName} ran into an unexpected snag. ${this.state.error.message}`
+              : this.state.error.message}
+          </Text>
           <AppButton label="Retry" onPress={this.handleRetry} variant="primary" />
         </Card>
       </View>

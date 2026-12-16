@@ -8,6 +8,7 @@ import {
   type AppButtonState,
   BottomSheet,
   Chip,
+  MoodSelector,
   PressableScale,
   TextField,
 } from '@/components';
@@ -30,6 +31,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
   const [amountText, setAmountText] = useState('');
   const [categoryId, setCategoryId] = useState('food');
   const [note, setNote] = useState('');
+  const [mood, setMood] = useState<string | undefined>(undefined);
   const [dayOffset, setDayOffset] = useState(0);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -91,6 +93,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
       note: trimmedNote,
       date: selectedDate,
       source: 'manual',
+      mood,
     });
 
     setSaveState('success');
@@ -103,6 +106,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
     setTimeout(() => {
       setAmountText('');
       setNote('');
+      setMood(undefined);
       setDayOffset(0);
       setSaveState('idle');
       onClose();
@@ -113,6 +117,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
     currency.minorMultiplier,
     currency.symbol,
     effectiveCategoryId,
+    mood,
     note,
     onClose,
     selectedDate,
@@ -175,6 +180,8 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
         </ScrollView>
 
         <TextField label="Merchant or note (optional)" onChangeText={setNote} value={note} />
+
+        {type === 'expense' ? <MoodSelector onChange={setMood} value={mood} /> : null}
 
         <AppButton
           errorMessage={errorMessage}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronRight, Plus, Receipt } from 'lucide-react-native';
+import { ChevronRight, Flame, Plus, Receipt } from 'lucide-react-native';
 
 import {
   BottomSheet,
@@ -19,6 +19,7 @@ import { useCategories } from '@/features/categories/api';
 import { AiQuickLogBar } from '@/features/home/AiQuickLogBar';
 import { HomeHeroCard } from '@/features/home/HomeHeroCard';
 import { LumaInsightStrip } from '@/features/home/LumaInsightStrip';
+import { getActiveStreakCount, useStreakStore } from '@/features/home/streak';
 import { TopCategoriesCard } from '@/features/home/TopCategoriesCard';
 import { useProfile } from '@/features/profile/api';
 import { useSummary, useTransactions } from '@/features/transactions/api';
@@ -55,6 +56,8 @@ function HomeTabContent() {
   const [selectedTx, setSelectedTx] = useState<ExpenseTransaction | null>(null);
 
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
+  const streakSnapshot = useStreakStore((state) => state.snapshot);
+  const activeStreak = getActiveStreakCount(streakSnapshot);
   const overallBudget = budgets.find((item) => item.categoryId === 'overall');
   const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
   const spentMinor = summary.totalSpent;
@@ -68,7 +71,32 @@ function HomeTabContent() {
   return (
     <View style={styles.flex}>
       <GlassHeader
-        rightAction={<SyncingDot visible={profileSyncing || summarySyncing} />}
+        rightAction={
+          <View style={styles.headerRight}>
+            {activeStreak > 0 ? (
+              <View
+                style={[
+                  styles.streakPill,
+                  {
+                    backgroundColor: theme.colors.primarySoft,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+              >
+                <Flame color={theme.colors.primary} size={14} strokeWidth={1.75} />
+                <Text
+                  style={[
+                    styles.streakText,
+                    { color: theme.colors.primary, fontFamily: theme.fontFamilies.uiBold },
+                  ]}
+                >
+                  {activeStreak}d
+                </Text>
+              </View>
+            ) : null}
+            <SyncingDot visible={profileSyncing || summarySyncing} />
+          </View>
+        }
         subtitle={greeting}
         title="Overview"
       />
@@ -212,4 +240,7 @@ const styles = StyleSheet.create({
   seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, justifyContent: 'center' },
   fabWrap: { position: 'absolute', right: 20, bottom: 20 },
   fab: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  streakPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  streakText: { fontSize: 12, fontVariant: ['tabular-nums'] },
 });

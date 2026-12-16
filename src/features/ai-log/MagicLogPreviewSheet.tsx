@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Sparkles } from 'lucide-react-native';
 
-import { AppButton, type AppButtonState, BottomSheet } from '@/components';
+import { AppButton, type AppButtonState, BottomSheet, MoodSelector } from '@/components';
 import { addTransaction } from '@/features/transactions/api';
 import { saveMerchantCategory, type AiExtractedExpense } from '@/lib/ai';
 import { hapticError, hapticSelection, hapticSuccess } from '@/lib/haptics';
@@ -46,6 +46,7 @@ export function MagicLogPreviewSheet({
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevItems, setPrevItems] = useState(items);
   const [drafts, setDrafts] = useState<EditableAiCardItem[]>(() => buildEditableDrafts(items));
+  const [mood, setMood] = useState<string | undefined>(undefined);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
 
   if (visible !== prevVisible || items !== prevItems) {
@@ -53,6 +54,7 @@ export function MagicLogPreviewSheet({
     setPrevItems(items);
     if (visible) {
       setDrafts(buildEditableDrafts(items));
+      setMood(undefined);
       setSaveState('idle');
     }
   }
@@ -93,6 +95,7 @@ export function MagicLogPreviewSheet({
         note: draft.note.trim(),
         date: isoDateToLocalDate(draft.dateIso),
         source,
+        mood,
       });
     }
 
@@ -118,7 +121,7 @@ export function MagicLogPreviewSheet({
       setSaveState('idle');
       onClose();
     }, 550);
-  }, [categories, currency.minorMultiplier, currency.symbol, drafts, onClose, onSaved, source]);
+  }, [categories, currency.minorMultiplier, currency.symbol, drafts, mood, onClose, onSaved, source]);
 
   return (
     <BottomSheet onClose={onClose} title="AI Preview" visible={visible}>
@@ -149,6 +152,8 @@ export function MagicLogPreviewSheet({
             onUpdate={updateDraft}
           />
         ))}
+
+        <MoodSelector onChange={setMood} value={mood} />
 
         <AppButton
           label={drafts.length === 1 ? 'Save Expense' : `Save ${drafts.length} Items`}

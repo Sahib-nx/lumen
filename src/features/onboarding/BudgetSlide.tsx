@@ -98,10 +98,10 @@ export function BudgetSlide({
         <AppButton
           errorMessage={error}
           fullWidth
-          label="Finish Setup"
+          label="Continue"
           onPress={onFinish}
           state={saveState}
-          successLabel="Ready"
+          successLabel="Next"
           variant="primary"
         />
       </View>

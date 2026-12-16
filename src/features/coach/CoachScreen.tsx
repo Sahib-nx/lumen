@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useRouter } from 'expo-router';
 import { ArrowUp, Sparkles, Trash2 } from 'lucide-react-native';
 
 import {
@@ -18,11 +19,12 @@ import {
   OfflinePill,
   PressableScale,
 } from '@/components';
+import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
 import { useBudgets } from '@/features/budgets/api';
 import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { mapToAiServiceError } from '@/lib/ai';
+import { mapToAiServiceError, useGeminiKeyStore } from '@/lib/ai';
 import { hapticError, hapticSelection, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { getMonthKey } from '@/lib/utils/date';
@@ -35,7 +37,9 @@ import { useCoachStore, type CoachMessage } from './coachStore';
 
 function CoachScreenContent() {
   const { theme } = useTheme();
+  const router = useRouter();
   const { isTablet } = useBreakpoint();
+  const hasKey = useGeminiKeyStore((state) => state.hasKey);
   const currentMonth = useMemo(() => getMonthKey(), []);
   const { profile } = useProfile();
   const { categories } = useCategories();
@@ -133,24 +137,33 @@ function CoachScreenContent() {
           data={messages}
           keyExtractor={keyExtractor}
           ListHeaderComponent={
-            <Card style={styles.heroCard} variant="ai">
-              <View style={styles.heroHeader}>
-                <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
-                  <Sparkles size={13} color="#14302E" strokeWidth={2} />
+            hasKey ? (
+              <Card style={styles.heroCard} variant="ai">
+                <View style={styles.heroHeader}>
+                  <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
+                    <Sparkles size={13} color="#14302E" strokeWidth={2} />
+                  </View>
+                  <Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
+                    Ask Luma about your money
+                  </Text>
                 </View>
-                <Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
-                  Ask Luma about your money
+                <Text style={[styles.heroCopy, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
+                  Luma Coach checks your monthly summaries, budgets, goals, and top merchants.
                 </Text>
+                <View style={styles.chipsWrap}>
+                  {COACH_SUGGESTED_PROMPTS.map((prompt) => (
+                    <Chip key={prompt} label={prompt} onPress={() => void askCoach(prompt)} />
+                  ))}
+                </View>
+              </Card>
+            ) : (
+              <View style={styles.heroCard}>
+                <ConnectGeminiPrompt
+                  featureName="Luma Coach"
+                  onConnectPress={() => router.push('/connect-gemini')}
+                />
               </View>
-              <Text style={[styles.heroCopy, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-                Luma Coach checks your monthly summaries, budgets, goals, and top merchants.
-              </Text>
-              <View style={styles.chipsWrap}>
-                {COACH_SUGGESTED_PROMPTS.map((prompt) => (
-                  <Chip key={prompt} label={prompt} onPress={() => void askCoach(prompt)} />
-                ))}
-              </View>
-            </Card>
+            )
           }
           renderItem={renderItem}
           showsVerticalScrollIndicator={false}
@@ -159,10 +172,10 @@ function CoachScreenContent() {
         <View style={[styles.inputBar, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <TextInput
             accessibilityLabel="Ask Lumen Coach"
-            editable={!sending}
+            editable={!sending && hasKey}
             onChangeText={setDraft}
             onSubmitEditing={() => void askCoach(draft)}
-            placeholder="Ask anything about your spending…"
+            placeholder={hasKey ? 'Ask anything about your spending…' : 'Connect Gemini key above to chat…'}
             placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
             style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
@@ -170,9 +183,9 @@ function CoachScreenContent() {
           />
           <PressableScale
             accessibilityLabel="Send question to coach"
-            disabled={sending || draft.trim().length === 0}
+            disabled={!hasKey || sending || draft.trim().length === 0}
             onPress={() => void askCoach(draft)}
-            style={[styles.sendTouch, sending || draft.trim().length === 0 ? styles.sendDisabled : undefined]}
+            style={[styles.sendTouch, !hasKey || sending || draft.trim().length === 0 ? styles.sendDisabled : undefined]}
           >
             <View style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
               <ArrowUp size={18} color={theme.colors.onPrimary} strokeWidth={2.2} />

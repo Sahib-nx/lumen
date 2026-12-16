@@ -14,13 +14,17 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { EnvConfigErrorScreen, ToastHost } from '@/components';
+import { AppLockGate, EnvConfigErrorScreen, ToastHost } from '@/components';
 import { SplashFadeOverlay } from '@/components/SplashFadeOverlay';
 import { startAuthListener, useAuthStore } from '@/features/auth/authStore';
+import { InAppUpdatePrompt } from '@/features/updater/InAppUpdatePrompt';
+import { useAppUpdaterLifecycle } from '@/features/updater/useAppUpdaterLifecycle';
+import { hydrateGeminiKeyStatus } from '@/lib/ai';
 import { getEnvValidation } from '@/lib/env';
-import { initializeFirebaseServices } from '@/lib/firebase';
+import { initializeFirebaseServices, setCrashReportingUser } from '@/lib/firebase';
 import { ThemeProvider, useTheme } from '@/theme';
 
+const APP_BOOT_START_MS = Date.now();
 void SplashScreen.preventAutoHideAsync();
 
 function AppShell() {
@@ -55,18 +59,28 @@ function AppShell() {
   }, [envValidation]);
 
   useEffect(() => {
+    void hydrateGeminiKeyStatus();
     if (!envValidation.ok || firebaseInitError) {
       return undefined;
     }
     return startAuthListener();
   }, [envValidation.ok, firebaseInitError]);
 
+  useEffect(() => {
+    setCrashReportingUser(authUser?.uid ?? null);
+  }, [authUser?.uid]);
+
   const fontsReady = fontsLoaded || Boolean(fontError);
   const appReady =
     fontsReady && (!envValidation.ok || Boolean(firebaseInitError) || authInitialized);
 
+  useAppUpdaterLifecycle(appReady && envValidation.ok && !firebaseInitError);
+
   useEffect(() => {
     if (appReady) {
+      if (__DEV__) {
+        console.info(`[Lumen Perf] Cold start ready in ${Date.now() - APP_BOOT_START_MS} ms`);
+      }
       void SplashScreen.hideAsync();
     }
   }, [appReady]);
@@ -86,7 +100,7 @@ function AppShell() {
       return;
     }
     if (!onboardingDone) {
-      if (rootSegment !== 'onboarding') {
+      if (rootSegment !== 'onboarding' && rootSegment !== 'connect-gemini') {
         router.replace('/onboarding');
       }
       return;
@@ -133,11 +147,14 @@ function AppShell() {
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="connect-gemini" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
         <Stack.Screen name="settings/budgets" options={{ headerShown: false }} />
         <Stack.Screen name="dev/gallery" options={{ headerShown: false }} />
       </Stack>
       <ToastHost />
+      <InAppUpdatePrompt />
+      <AppLockGate active={Boolean(authUser) && appReady} />
       <SplashFadeOverlay ready={appReady} />
     </View>
   );

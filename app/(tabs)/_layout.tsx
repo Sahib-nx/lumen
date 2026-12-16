@@ -49,6 +49,7 @@ export default function TabsLayout() {
             },
           }}
           screenOptions={{
+            lazy: true,
             headerShown: false,
             sceneStyle: { backgroundColor: 'transparent' },
           }}

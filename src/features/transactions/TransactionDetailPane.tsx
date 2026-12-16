@@ -7,6 +7,7 @@ import {
   type AppButtonState,
   Chip,
   EmptyState,
+  MoodSelector,
   PressableScale,
   SyncingDot,
   TextField,
@@ -44,6 +45,7 @@ function TransactionDetailEditor({
   const [categoryId, setCategoryId] = useState(transaction.categoryId);
   const [merchant, setMerchant] = useState(transaction.merchant);
   const [note, setNote] = useState(transaction.note);
+  const [mood, setMood] = useState<string | undefined>(transaction.mood);
   const [txDate, setTxDate] = useState<Date>(() => transaction.date.toDate());
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -74,6 +76,7 @@ function TransactionDetailEditor({
       note,
       date: txDate,
       source: transaction.source,
+      mood,
     });
     setSaveState('success');
     showToast({ message: 'Transaction updated', variant: 'success' });
@@ -81,7 +84,7 @@ function TransactionDetailEditor({
       setSaveState('idle');
       onSaved?.();
     }, 500);
-  }, [amountText, categoryId, currency.minorMultiplier, merchant, note, onSaved, transaction, txDate, type]);
+  }, [amountText, categoryId, currency.minorMultiplier, merchant, mood, note, onSaved, transaction, txDate, type]);
 
   const handleDelete = useCallback(() => {
     deleteTransaction(transaction);
@@ -138,6 +141,8 @@ function TransactionDetailEditor({
       />
       <TextField label="Merchant" onChangeText={setMerchant} value={merchant} />
       <TextField label="Note" onChangeText={setNote} value={note} />
+
+      {type === 'expense' ? <MoodSelector onChange={setMood} value={mood} /> : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
         {categories.map((cat) => (

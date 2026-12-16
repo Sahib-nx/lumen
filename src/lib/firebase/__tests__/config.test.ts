@@ -12,6 +12,8 @@ describe('getFirebaseRuntimeConfig', () => {
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'web-client-123',
       EXPO_PUBLIC_GEMINI_MODEL: 'gemini-2.5-flash',
       EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN: 'debug-123',
+      EXPO_PUBLIC_LATEST_MANIFEST_URL: undefined,
+      EXPO_PUBLIC_UPDATES_URL: undefined,
     });
 
     expect(config).toEqual({

@@ -15,7 +15,7 @@ describe('parseEnv', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.EXPO_PUBLIC_FIREBASE_PROJECT_ID).toBe('lumen-test');
-      expect(result.data.EXPO_PUBLIC_GEMINI_MODEL).toBe('gemini-2.5-flash');
+      expect(result.data.EXPO_PUBLIC_GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
       expect(result.data.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID).toBeUndefined();
       expect(result.data.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN).toBeUndefined();
     }

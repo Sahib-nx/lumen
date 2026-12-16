@@ -125,7 +125,7 @@ export async function flushAiOfflineQueue(
         completedCount += 1;
       } catch (error: unknown) {
         const aiError = mapToAiServiceError(error);
-        if (aiError.kind === 'offline') {
+        if (aiError.kind === 'offline' || aiError.kind === 'missing_key') {
           store.updateEntry(entry.id, { status: 'pending' });
           break;
         }
@@ -133,7 +133,7 @@ export async function flushAiOfflineQueue(
           status: aiError.kind === 'quota' ? 'pending' : 'failed',
           errorMessage: aiError.message,
         });
-        if (aiError.kind === 'quota') {
+        if (aiError.kind === 'quota' || aiError.kind === 'invalid_key') {
           break;
         }
       }

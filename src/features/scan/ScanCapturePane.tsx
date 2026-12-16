@@ -61,7 +61,12 @@ export function ScanCapturePane({
     <View style={styles.col}>
       {previewUri ? (
         <View style={[styles.previewFrame, { borderColor: theme.colors.border }]}>
-          <Image contentFit="cover" source={{ uri: previewUri }} style={styles.previewImg} />
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            source={{ uri: previewUri }}
+            style={styles.previewImg}
+          />
           {scanning ? (
             <View style={[StyleSheet.absoluteFill, styles.scanOverlay]}>
               <Animated.View style={[styles.scanBeamWrap, sweepStyle]}>

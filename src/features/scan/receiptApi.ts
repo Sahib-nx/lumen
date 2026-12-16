@@ -1,11 +1,10 @@
-import type { InlineDataPart } from '@react-native-firebase/ai';
-
 import {
   buildReceiptGeminiSchema,
   generateStructuredJson,
   hashAiInput,
   lookupMerchantCategory,
   ReceiptScanOutputSchema,
+  type GeminiRestPart,
   type ReceiptScanOutput,
 } from '@/lib/ai';
 import { getDayKey } from '@/lib/utils/date';
@@ -32,8 +31,7 @@ export async function analyzeReceiptImage(
   const catSig = categories.map((c) => c.id).join(',');
   const cacheKey = `receipt_${hashAiInput(`${catSig}|${base64.slice(0, 2048)}|${base64.length}`)}`;
 
-  const imagePart: InlineDataPart = {
-    type: 'inlineData',
+  const imagePart: GeminiRestPart = {
     inlineData: {
       data: base64,
       mimeType,

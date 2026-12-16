@@ -1,194 +1,22 @@
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
-import { Database, FolderKanban, LogOut, Moon, Palette, PieChart, Smartphone, Sun, User } from 'lucide-react-native';
+import { lazy, Suspense } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import {
-  AppButton,
-  type AppButtonState,
-  Card,
-  Chip,
-  ErrorBoundary,
-  GlassHeader,
-  OfflinePill,
-  SyncingDot,
-} from '@/components';
-import { signOutUser } from '@/features/auth/api';
-import { useAuthStore } from '@/features/auth/authStore';
-import { useProfile } from '@/features/profile/api';
-import { seedStressTransactions } from '@/features/transactions/stressSeeder';
-import { showToast } from '@/lib/toastStore';
-import { useTheme, type ThemeMode } from '@/theme';
+import { Card, ErrorBoundary, GlassHeader, Skeleton } from '@/components';
 
-const THEME_OPTIONS: readonly { mode: ThemeMode; label: string }[] = [
-  { mode: 'system', label: 'System' },
-  { mode: 'dark', label: 'Dark' },
-  { mode: 'light', label: 'Light' },
-];
+const LazySettingsScreen = lazy(() => import('@/features/settings/SettingsScreen'));
 
-function SettingsTabContent() {
-  const { theme, mode, setMode } = useTheme();
-  const router = useRouter();
-  const authUser = useAuthStore((state) => state.user);
-  const { profile, hasPendingWrites } = useProfile();
-  const [signOutState, setSignOutState] = useState<AppButtonState>('idle');
-  const [seedState, setSeedState] = useState<AppButtonState>('idle');
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-
-  const handleSignOut = useCallback(async () => {
-    setSignOutState('loading');
-    try {
-      await signOutUser();
-      setSignOutState('success');
-      showToast({ message: 'Signed out safely', variant: 'info' });
-    } catch (error: unknown) {
-      setSignOutState('error');
-      showToast({
-        message: error instanceof Error ? error.message : 'Could not sign out.',
-        variant: 'danger',
-      });
-    }
-  }, []);
-
-  const handleSeedStress = useCallback(async () => {
-    setSeedState('loading');
-    try {
-      await seedStressTransactions(1000);
-      setSeedState('success');
-      showToast({ message: 'Seeded 1,000 test transactions!', variant: 'success' });
-    } catch (error: unknown) {
-      setSeedState('error');
-      showToast({
-        message: error instanceof Error ? error.message : 'Could not seed test data.',
-        variant: 'danger',
-      });
-    }
-  }, []);
-
+function SettingsSkeleton() {
   return (
     <View style={styles.flex}>
-      <GlassHeader
-        rightAction={<SyncingDot visible={hasPendingWrites} />}
-        subtitle="Preferences & Account"
-        title="Settings"
-      />
-      <OfflinePill />
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Card variant="default">
-          <View style={styles.cardHeader}>
-            <User size={20} color={theme.colors.primary} strokeWidth={1.75} />
-            <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-              {profile?.name ?? authUser?.displayName ?? 'Lumen Account'}
-            </Text>
-          </View>
-          <Text style={[styles.cardSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-            {authUser?.email ?? 'Signed in'} · Currency: {profile?.currency ?? 'INR'}
-          </Text>
-          <AppButton
-            icon={<LogOut size={16} color="#FFFFFF" strokeWidth={1.75} />}
-            label="Sign Out"
-            onPress={handleSignOut}
-            onResetState={() => setSignOutState('idle')}
-            state={signOutState}
-            successLabel="Signed out"
-            variant="danger"
-          />
-        </Card>
-
+      <GlassHeader subtitle="Preferences & Account" title="Settings" />
+      <View style={styles.skeletonWrap}>
         <Card>
-          <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-            Finance Configuration
-          </Text>
-          <Text style={[styles.cardSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-            Customize your categories, emojis, and monthly spending limits.
-          </Text>
-          <View style={styles.btnStack}>
-            <AppButton
-              fullWidth
-              icon={<FolderKanban size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
-              label="Manage Categories"
-              onPress={() => router.push('/settings/categories')}
-              variant="secondary"
-            />
-            <AppButton
-              fullWidth
-              icon={<PieChart size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
-              label="Monthly Budgets"
-              onPress={() => router.push('/settings/budgets')}
-              variant="secondary"
-            />
-          </View>
+          <Skeleton borderRadius={12} height={90} />
         </Card>
-
         <Card>
-          <View style={styles.cardHeader}>
-            <Palette size={20} color={theme.colors.primary} strokeWidth={1.75} />
-            <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-              Theme Mode
-            </Text>
-          </View>
-          <Text style={[styles.cardSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-            Saved instantly to local MMKV storage.
-          </Text>
-
-          <View style={styles.chipRow}>
-            {THEME_OPTIONS.map((option) => {
-              const Icon =
-                option.mode === 'dark' ? Moon : option.mode === 'light' ? Sun : Smartphone;
-              return (
-                <Chip
-                  key={option.mode}
-                  icon={
-                    <Icon
-                      size={15}
-                      color={mode === option.mode ? theme.colors.primary : theme.colors.textSecondary}
-                      strokeWidth={1.75}
-                    />
-                  }
-                  label={option.label}
-                  onPress={() => setMode(option.mode)}
-                  selected={mode === option.mode}
-                />
-              );
-            })}
-          </View>
+          <Skeleton borderRadius={12} height={110} />
         </Card>
-
-        {__DEV__ ? (
-          <Card>
-            <Text style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>
-              Developer Tools
-            </Text>
-            <Text style={[styles.cardSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-              Inspect the Lumen component gallery or stress-test 1,000 transactions.
-            </Text>
-            <View style={styles.btnStack}>
-              <AppButton
-                fullWidth
-                label="Open /dev/gallery"
-                onPress={() => router.push('/dev/gallery')}
-                variant="secondary"
-              />
-              <AppButton
-                fullWidth
-                icon={<Database size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
-                label="Seed 1,000 Test Transactions"
-                onPress={handleSeedStress}
-                onResetState={() => setSeedState('idle')}
-                state={seedState}
-                successLabel="Seeded 1,000"
-                variant="primary"
-              />
-            </View>
-          </Card>
-        ) : null}
-
-        <Text style={[styles.versionText, { color: theme.colors.textMuted, fontFamily: theme.fontFamilies.uiMedium }]}>
-          Lumen v{appVersion}
-        </Text>
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -196,25 +24,14 @@ function SettingsTabContent() {
 export default function SettingsTab() {
   return (
     <ErrorBoundary routeName="Settings">
-      <SettingsTabContent />
+      <Suspense fallback={<SettingsSkeleton />}>
+        <LazySettingsScreen />
+      </Suspense>
     </ErrorBoundary>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scrollContent: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 32,
-    maxWidth: 760,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  cardTitle: { fontSize: 16, marginBottom: 4 },
-  cardSub: { fontSize: 14, lineHeight: 20, marginBottom: 14 },
-  btnStack: { gap: 10 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  versionText: { fontSize: 12, textAlign: 'center', marginTop: 8 },
+  skeletonWrap: { padding: 16, gap: 14 },
 });

@@ -13,10 +13,11 @@ import {
   OfflinePill,
   PressableScale,
 } from '@/components';
+import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
 import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { mapToAiServiceError, type ReceiptScanOutput } from '@/lib/ai';
+import { mapToAiServiceError, useGeminiKeyStore, type ReceiptScanOutput } from '@/lib/ai';
 import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
@@ -37,6 +38,7 @@ function ReceiptScannerContent() {
 
   const { categories } = useCategories();
   const { profile } = useProfile();
+  const hasKey = useGeminiKeyStore((state) => state.hasKey);
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
 
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -145,7 +147,13 @@ function ReceiptScannerContent() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.layout, isTablet ? styles.tabletLayout : undefined]}>
+        {!hasKey ? (
+          <ConnectGeminiPrompt
+            featureName="Receipt Scanning"
+            onConnectPress={() => router.push('/connect-gemini')}
+          />
+        ) : (
+          <View style={[styles.layout, isTablet ? styles.tabletLayout : undefined]}>
           <ScanCapturePane
             cameraRef={cameraRef}
             onCapture={() => void handleCapture()}
@@ -194,6 +202,7 @@ function ReceiptScannerContent() {
             ) : null}
           </View>
         </View>
+        )}
       </ScrollView>
     </View>
   );

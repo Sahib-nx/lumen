@@ -9,6 +9,7 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
+import { useStreakStore } from '@/features/home/streak';
 import { requireFirebaseServices } from '@/lib/firebase';
 import { getMonthKey, normalizeMerchantKey } from '@/lib/utils/date';
 import type {
@@ -83,6 +84,7 @@ export function addTransaction(input: NewTransactionInput): string {
   }
 
   void batch.commit().catch(() => undefined);
+  useStreakStore.getState().recordLog(input.date);
   return txRef.id;
 }
 

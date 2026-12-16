@@ -56,20 +56,19 @@ jest.mock('@react-native-community/netinfo', () => ({
   useNetInfo: jest.fn(() => ({ isConnected: true, isInternetReachable: true })),
 }));
 
-jest.mock('@react-native-firebase/ai', () => ({
-  GoogleAIBackend: jest.fn(),
-  getAI: jest.fn(),
-  getGenerativeModel: jest.fn(),
-  Schema: {
-    object: jest.fn((v) => v),
-    array: jest.fn((v) => v),
-    string: jest.fn(() => ({ type: 'string' })),
-    number: jest.fn(() => ({ type: 'number' })),
-    integer: jest.fn(() => ({ type: 'integer' })),
-    boolean: jest.fn(() => ({ type: 'boolean' })),
-    enumString: jest.fn((v) => v),
-  },
-}));
+jest.mock('expo-secure-store', () => {
+  const store = new Map();
+  return {
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 6,
+    setItemAsync: jest.fn(async (k, v) => {
+      store.set(k, v);
+    }),
+    getItemAsync: jest.fn(async (k) => (store.has(k) ? store.get(k) : null)),
+    deleteItemAsync: jest.fn(async (k) => {
+      store.delete(k);
+    }),
+  };
+});
 
 jest.mock('@react-native-firebase/firestore', () => ({
   collection: jest.fn(),
@@ -108,4 +107,58 @@ jest.mock('@react-native-firebase/app-check', () => ({
 
 jest.mock('@react-native-firebase/auth', () => ({
   getAuth: jest.fn(),
+}));
+
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  SchedulableTriggerInputTypes: {
+    DAILY: 'daily',
+    DATE: 'date',
+    TIME_INTERVAL: 'timeInterval',
+  },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => undefined),
+  getPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  scheduleNotificationAsync: jest.fn(async () => 'mock-notif-id'),
+  cancelScheduledNotificationAsync: jest.fn(async () => undefined),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('@react-native-firebase/crashlytics', () => ({
+  getCrashlytics: jest.fn(() => ({})),
+  setCrashlyticsCollectionEnabled: jest.fn(async () => undefined),
+  setUserId: jest.fn(async () => null),
+  setAttribute: jest.fn(async () => null),
+  log: jest.fn(),
+  recordError: jest.fn(),
+}));
+
+jest.mock('expo-local-authentication', () => ({
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+  authenticateAsync: jest.fn(async () => ({ success: true })),
+}));
+
+jest.mock('expo-print', () => ({
+  printToFileAsync: jest.fn(async () => ({ uri: 'file:///mock/statement.pdf' })),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-updates', () => ({
+  isEnabled: false,
+  isEmbeddedLaunch: true,
+  updateId: null,
+  checkForUpdateAsync: jest.fn(async () => ({ isAvailable: false })),
+  fetchUpdateAsync: jest.fn(async () => ({ isNew: false })),
+  reloadAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-intent-launcher', () => ({
+  ActivityAction: { SECURITY_SETTINGS: 'android.settings.SECURITY_SETTINGS' },
+  startActivityAsync: jest.fn(async () => ({ resultCode: -1 })),
 }));

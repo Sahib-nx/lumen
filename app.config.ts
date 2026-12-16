@@ -17,6 +17,20 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     icon: './assets/images/icon.png',
     scheme: 'lumen',
     userInterfaceStyle: 'automatic',
+    runtimeVersion: {
+      policy: 'appVersion',
+    },
+    updates: process.env.EXPO_PUBLIC_UPDATES_URL
+      ? {
+          url: process.env.EXPO_PUBLIC_UPDATES_URL,
+          enabled: true,
+          checkAutomatically: 'ON_LOAD',
+          fallbackToCacheTimeout: 0,
+        }
+      : {
+          enabled: false,
+          checkAutomatically: 'NEVER',
+        },
     android: {
       package: 'com.sahib.lumen',
       versionCode,
@@ -66,8 +80,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       '@react-native-firebase/app',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
+      '@react-native-firebase/crashlytics',
       '@react-native-google-signin/google-signin',
       'expo-camera',
+      'expo-local-authentication',
+      'expo-secure-store',
+      'expo-sharing',
+      [
+        'expo-notifications',
+        {
+          color: '#0F5C55',
+          defaultChannel: 'lumen-reminders',
+        },
+      ],
       [
         'expo-image-picker',
         {
@@ -85,6 +110,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       './plugins/withLumenBrandAssets',
       './plugins/withAndroidSigning',
+      './plugins/withApkInstaller',
     ],
     experiments: {
       typedRoutes: true,

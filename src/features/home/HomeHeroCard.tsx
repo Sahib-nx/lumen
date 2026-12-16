@@ -57,10 +57,11 @@ export function HomeHeroCard({
         <>
           <View style={styles.topRow}>
             <Text
+              maxFontSizeMultiplier={2}
               style={[
                 styles.eyebrow,
                 {
-                  color: isOverBudget ? theme.colors.coral : theme.colors.textSecondary,
+                  color: isOverBudget && !theme.isDark ? theme.colors.coral : theme.colors.textSecondary,
                   fontFamily: theme.fontFamilies.uiSemiBold,
                 },
               ]}
@@ -73,16 +74,23 @@ export function HomeHeroCard({
                   styles.pctBadge,
                   {
                     backgroundColor: isOverBudget
-                      ? theme.colors.coralSoft
+                      ? theme.isDark
+                        ? theme.colors.coral
+                        : theme.colors.coralSoft
                       : theme.colors.primarySoft,
                   },
                 ]}
               >
                 <Text
+                  maxFontSizeMultiplier={2}
                   style={[
                     styles.pctText,
                     {
-                      color: isOverBudget ? theme.colors.coral : theme.colors.primary,
+                      color: isOverBudget
+                        ? theme.isDark
+                          ? theme.colors.textPrimary
+                          : theme.colors.coral
+                        : theme.colors.primary,
                       fontFamily: theme.fontFamilies.uiSemiBold,
                     },
                   ]}
@@ -96,7 +104,7 @@ export function HomeHeroCard({
           <AnimatedNumber
             prefix={isOverBudget ? `-${currency.symbol}` : currency.symbol}
             style={{
-              color: isOverBudget ? theme.colors.coral : theme.colors.textPrimary,
+              color: isOverBudget && !theme.isDark ? theme.colors.coral : theme.colors.textPrimary,
               fontFamily: theme.fontFamilies.uiExtraBold,
               fontSize: theme.fontSize.hero,
             }}

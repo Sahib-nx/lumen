@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Sparkles } from 'lucide-react-native';
 
-import { AppButton, type AppButtonState, Card, Chip, TextField } from '@/components';
+import { AppButton, type AppButtonState, Card, Chip, MoodSelector, TextField } from '@/components';
 import { isoDateToLocalDate } from '@/features/ai-log/magicLogApi';
 import { addTransaction } from '@/features/transactions/api';
 import { saveMerchantCategory, type ReceiptScanOutput } from '@/lib/ai';
@@ -33,6 +33,7 @@ export function ReceiptPreviewCard({
   const [dateIso, setDateIso] = useState(initialData.dateIso);
   const [categoryId, setCategoryId] = useState(initialData.suggestedCategoryId);
   const [note, setNote] = useState(initialData.note);
+  const [mood, setMood] = useState<string | undefined>(undefined);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
 
   const handleSave = useCallback(() => {
@@ -57,6 +58,7 @@ export function ReceiptPreviewCard({
       note: note.trim(),
       date: isoDateToLocalDate(dateIso),
       source: 'receipt',
+      mood,
     });
 
     setSaveState('success');
@@ -79,6 +81,7 @@ export function ReceiptPreviewCard({
     dateIso,
     initialData.suggestedCategoryId,
     merchant,
+    mood,
     note,
     onSaved,
     totalText,
@@ -171,6 +174,8 @@ export function ReceiptPreviewCard({
       ) : null}
 
       <TextField label="Note" onChangeText={setNote} placeholder="Optional details" value={note} />
+
+      <MoodSelector onChange={setMood} value={mood} />
 
       <View style={styles.actions}>
         <View style={styles.retakeWrap}>

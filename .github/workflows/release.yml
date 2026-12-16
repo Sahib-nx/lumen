@@ -13,13 +13,14 @@ permissions:
 
 jobs:
   release:
-    name: Semantic Release
-    if: github.event_name == 'push'
+    name: Semantic Release & Strategy
     runs-on: ubuntu-latest
     outputs:
       new_release_published: ${{ steps.semantic.outputs.new_release_published }}
       release_version: ${{ steps.semantic.outputs.release_version }}
       release_tag: ${{ steps.semantic.outputs.release_tag }}
+      release_type: ${{ steps.semantic.outputs.release_type }}
+      build_mode: ${{ steps.strategy.outputs.build_mode }}
 
     steps:
       - name: Checkout repository
@@ -39,14 +40,72 @@ jobs:
 
       - name: Run semantic-release
         id: semantic
+        if: github.event_name == 'push'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx semantic-release
 
+      - name: Decide APK build vs Expo OTA update
+        id: strategy
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          UPDATES_URL: ${{ secrets.EXPO_PUBLIC_UPDATES_URL }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ steps.semantic.outputs.release_type }}" = "major" ]; then
+            echo "build_mode=apk" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${{ steps.semantic.outputs.new_release_published }}" != "true" ]; then
+            echo "build_mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV_TAG="$(git tag --sort=-v:refname | sed -n '2p')"
+          NATIVE_CHANGED="true"
+          if [ -n "$PREV_TAG" ]; then
+            if git diff --quiet "$PREV_TAG" "${{ steps.semantic.outputs.release_tag }}" -- package.json package-lock.json app.config.ts plugins/ assets/; then
+              NATIVE_CHANGED="false"
+            fi
+          fi
+
+          if [ "$NATIVE_CHANGED" = "false" ] && [ -n "$EXPO_TOKEN" ] && [ -n "$UPDATES_URL" ]; then
+            echo "build_mode=ota" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_mode=apk" >> "$GITHUB_OUTPUT"
+          fi
+
+  ota-update:
+    name: Publish Expo OTA Update
+    needs: release
+    if: ${{ needs.release.outputs.build_mode == 'ota' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.release_tag || github.ref }}
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Publish OTA update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_UPDATES_URL: ${{ secrets.EXPO_PUBLIC_UPDATES_URL }}
+        run: npx eas-cli update --branch production --message "${{ needs.release.outputs.release_tag }}" --non-interactive
+
   build-apk:
     name: Build Signed Android APK
     needs: release
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped') || (needs.release.result == 'success' && needs.release.outputs.new_release_published == 'true')) }}
+    if: ${{ needs.release.outputs.build_mode == 'apk' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -90,11 +149,11 @@ jobs:
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > lumen-release.keystore
           if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" >/dev/null; then
-            echo "::error::Failed to open keystore. Check ANDROID_KEYSTORE_BASE64 (valid keystore file) and KEYSTORE_PASSWORD."
+            echo "::error::Failed to open keystore."
             exit 1
           fi
           if ! keytool -list -keystore lumen-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
-            echo "::error::Keystore opened, but KEY_ALIAS was not found in the keystore."
+            echo "::error::KEY_ALIAS not found in keystore."
             exit 1
           fi
 
@@ -122,6 +181,8 @@ jobs:
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_GEMINI_MODEL: ${{ secrets.EXPO_PUBLIC_GEMINI_MODEL }}
           EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN }}
+          EXPO_PUBLIC_LATEST_MANIFEST_URL: ${{ secrets.EXPO_PUBLIC_LATEST_MANIFEST_URL }}
+          EXPO_PUBLIC_UPDATES_URL: ${{ secrets.EXPO_PUBLIC_UPDATES_URL }}
         run: |
           for var in EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_APP_ID; do
             if [ -z "${!var}" ]; then
@@ -136,15 +197,11 @@ jobs:
             printf 'EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=%s\n' "$EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET"
             printf 'EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=%s\n' "$EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID"
             printf 'EXPO_PUBLIC_FIREBASE_APP_ID=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_ID"
-            if [ -n "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
-              printf 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=%s\n' "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
-            fi
-            if [ -n "$EXPO_PUBLIC_GEMINI_MODEL" ]; then
-              printf 'EXPO_PUBLIC_GEMINI_MODEL=%s\n' "$EXPO_PUBLIC_GEMINI_MODEL"
-            fi
-            if [ -n "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN" ]; then
-              printf 'EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN"
-            fi
+            [ -n "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ] && printf 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=%s\n' "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
+            [ -n "$EXPO_PUBLIC_GEMINI_MODEL" ] && printf 'EXPO_PUBLIC_GEMINI_MODEL=%s\n' "$EXPO_PUBLIC_GEMINI_MODEL"
+            [ -n "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN" ] && printf 'EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=%s\n' "$EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN"
+            [ -n "$EXPO_PUBLIC_LATEST_MANIFEST_URL" ] && printf 'EXPO_PUBLIC_LATEST_MANIFEST_URL=%s\n' "$EXPO_PUBLIC_LATEST_MANIFEST_URL"
+            [ -n "$EXPO_PUBLIC_UPDATES_URL" ] && printf 'EXPO_PUBLIC_UPDATES_URL=%s\n' "$EXPO_PUBLIC_UPDATES_URL"
           } > .env
 
       - name: Generate Android native project
@@ -157,29 +214,41 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing KEYSTORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD secret."
-            exit 1
-          fi
-          ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Prepare versioned APK
+      - name: Prepare APK and latest.json
         id: apk
+        env:
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ needs.release.outputs.release_version }}"
-          if [ -z "$VERSION" ]; then
-            VERSION="$(node -p "require('./package.json').version")"
-          fi
+          [ -z "$VERSION" ] && VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
           APK_NAME="lumen-v${VERSION}.apk"
           APK_SOURCE="android/app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK_SOURCE" ]; then
-            echo "::error::Expected APK not found at $APK_SOURCE"
-            exit 1
-          fi
+          [ -f "$APK_SOURCE" ] || { echo "::error::Expected APK not found"; exit 1; }
           cp "$APK_SOURCE" "$APK_NAME"
+
+          TARGET_REPO="${{ github.repository }}"
+          if [ "${{ github.event.repository.private }}" = "true" ] || [ -n "$RELEASES_REPO_TOKEN" ]; then
+            TARGET_REPO="${{ github.repository_owner }}/lumen-releases"
+          fi
+
+          APK_URL="https://github.com/${TARGET_REPO}/releases/download/${TAG}/${APK_NAME}"
+          PREV_URL="https://github.com/${TARGET_REPO}/releases/latest/download/latest.json"
+          curl -fsSL "$PREV_URL" -o prev-latest.json || true
+
+          node scripts/generate-latest-json.mjs \
+            --version "$VERSION" \
+            --apk-url "$APK_URL" \
+            --release-type "${{ needs.release.outputs.release_type }}" \
+            --previous-manifest prev-latest.json \
+            --output latest.json
+
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "target_repo=$TARGET_REPO" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
@@ -188,17 +257,35 @@ jobs:
           path: ${{ steps.apk.outputs.apk_name }}
           if-no-files-found: error
 
-      - name: Attach APK to GitHub Release
+      - name: Publish APK and latest.json to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           TAG="v${{ steps.apk.outputs.version }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${{ steps.apk.outputs.apk_name }}" --clobber
+          APK_NAME="${{ steps.apk.outputs.apk_name }}"
+          TARGET_REPO="${{ steps.apk.outputs.target_repo }}"
+
+          if [ "$TARGET_REPO" != "${{ github.repository }}" ]; then
+            if [ -z "$RELEASES_REPO_TOKEN" ]; then
+              echo "::warning::Repository is private or targeting public mirror without RELEASES_REPO_TOKEN; skipping mirror publish."
+              exit 0
+            fi
+            export GH_TOKEN="$RELEASES_REPO_TOKEN"
+            NOTES="$(node -e "console.log(require('./latest.json').notes)")"
+            if gh release view "$TAG" -R "$TARGET_REPO" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$APK_NAME" latest.json -R "$TARGET_REPO" --clobber
+            else
+              gh release create "$TAG" "$APK_NAME" latest.json -R "$TARGET_REPO" --title "Lumen $TAG" --notes "$NOTES" --latest
+            fi
           else
-            echo "No GitHub Release found for $TAG; skipping release upload."
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$APK_NAME" latest.json --clobber
+            else
+              echo "No GitHub Release found for $TAG; skipping release upload."
+            fi
           fi
 
       - name: Clean up decoded secrets
         if: always()
-        run: rm -f .env google-services.json lumen-release.keystore
+        run: rm -f .env google-services.json lumen-release.keystore prev-latest.json

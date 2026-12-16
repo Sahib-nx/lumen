@@ -1,6 +1,7 @@
 export { AmountInput, appendAmountKey, type AmountInputProps } from './AmountInput';
 export { AnimatedNumber, formatGroupedNumber, type AnimatedNumberProps } from './AnimatedNumber';
 export { AppButton, type AppButtonProps, type AppButtonState, type AppButtonVariant } from './AppButton';
+export { AppLockGate, type AppLockGateProps } from './AppLockGate';
 export { AuroraBackground } from './AuroraBackground';
 export { BlurTargetProvider, useBlurTarget } from './BlurTargetContext';
 export { BottomSheet, type BottomSheetProps } from './BottomSheet';
@@ -19,6 +20,7 @@ export {
   type LumenHorizontalLogoProps,
   type LumenMarkProps,
 } from './LumenLogo';
+export { MOOD_OPTIONS, MoodSelector, type MoodSelectorProps } from './MoodSelector';
 export { OfflinePill, type OfflinePillProps } from './OfflinePill';
 export { PressableScale, type PressableScaleProps } from './PressableScale';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';
