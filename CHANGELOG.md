@@ -1,3 +1,9 @@
+## [1.6.1](https://github.com/Sahib-nx/lumen/compare/v1.6.0...v1.6.1) (2026-12-16)
+
+### Bug Fixes
+
+* convert generate-latest-json script to ESM ([59482c7](https://github.com/Sahib-nx/lumen/commit/59482c7d52b798a28bde3483d091b0174aafe465))
+
 ## [1.6.0](https://github.com/Sahib-nx/lumen/compare/v1.5.2...v1.6.0) (2026-12-16)
 
 ### Features
