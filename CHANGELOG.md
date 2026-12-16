@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/Sahib-nx/lumen/compare/v1.1.0...v1.1.1) (2026-12-16)
+
+### Bug Fixes
+
+* **ci:** improve keystore verification output ([fd805b5](https://github.com/Sahib-nx/lumen/commit/fd805b5cf8918bd013894a4b9544d81f42551372))
+
 ## [1.1.0](https://github.com/Sahib-nx/lumen/compare/v1.0.1...v1.1.0) (2026-12-16)
 
 ### Features
