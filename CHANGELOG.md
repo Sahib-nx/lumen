@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/Sahib-nx/lumen/compare/v1.0.1...v1.1.0) (2026-12-16)
+
+### Features
+
+* design system and app shell ([e053ceb](https://github.com/Sahib-nx/lumen/commit/e053ceb40a69aaff743b213faad467914c5c3631))
+
 ## [1.0.1](https://github.com/Sahib-nx/lumen/compare/v1.0.0...v1.0.1) (2026-12-16)
 
 ### Bug Fixes
