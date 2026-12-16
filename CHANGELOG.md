@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/Sahib-nx/lumen/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+### Features
+
+* add logo and theme change ([2576b6f](https://github.com/Sahib-nx/lumen/commit/2576b6f14c0deeac2bdd3f7a0411d9dc109ff592))
+
 ## [1.3.0](https://github.com/Sahib-nx/lumen/compare/v1.2.0...v1.3.0) (2026-12-16)
 
 ### Features
