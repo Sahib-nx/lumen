@@ -1,0 +1,9 @@
+## 1.0.0 (2026-12-16)
+
+### Features
+
+* initial setup ([abc0c7b](https://github.com/Sahib-nx/lumen/commit/abc0c7b3104d8f28e4513dc2df8adca0cecd1720))
+
+### Bug Fixes
+
+* **ci:** run workflows on Node.js 26 for semantic-release and Expo SDK 58 ([2fdf488](https://github.com/Sahib-nx/lumen/commit/2fdf4888effcb35b25262e2d133945fe8b106c18))
