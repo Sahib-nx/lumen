@@ -84,18 +84,26 @@ export function MagicLogPreviewSheet({
     setSaveState('loading');
     for (const draft of drafts) {
       const amountMinor = toMinorUnits(draft.amountMajor, currency.minorMultiplier);
-      if (draft.categoryId !== draft.originalCategoryId) {
+      const account = draft.account === 'cash' ? 'cash' : 'bank';
+      if (draft.type !== 'transfer' && draft.categoryId !== draft.originalCategoryId) {
         saveMerchantCategory(draft.merchant, draft.categoryId);
       }
       addTransaction({
         amount: amountMinor,
         type: draft.type,
-        categoryId: draft.categoryId,
-        merchant: draft.merchant.trim() || 'Expense',
+        account,
+        categoryId: draft.type === 'transfer' ? 'transfer' : draft.categoryId,
+        merchant:
+          draft.merchant.trim() ||
+          (draft.type === 'transfer'
+            ? account === 'cash'
+              ? 'Cash → Bank'
+              : 'Bank → Cash'
+            : 'Expense'),
         note: draft.note.trim(),
         date: isoDateToLocalDate(draft.dateIso),
         source,
-        mood,
+        mood: draft.type === 'expense' ? mood : undefined,
       });
     }
 
@@ -153,10 +161,20 @@ export function MagicLogPreviewSheet({
           />
         ))}
 
-        <MoodSelector onChange={setMood} value={mood} />
+        {drafts.some((d) => d.type === 'expense') ? (
+          <MoodSelector onChange={setMood} value={mood} />
+        ) : null}
 
         <AppButton
-          label={drafts.length === 1 ? 'Save Expense' : `Save ${drafts.length} Items`}
+          label={
+            drafts.length === 1
+              ? drafts[0]?.type === 'transfer'
+                ? 'Save Transfer'
+                : drafts[0]?.type === 'income'
+                  ? 'Save Income'
+                  : 'Save Expense'
+              : `Save ${drafts.length} Items`
+          }
           onPress={handleSaveAll}
           state={saveState}
           successLabel="Saved"

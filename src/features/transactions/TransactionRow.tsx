@@ -89,23 +89,32 @@ function TransactionRowComponent({
   }));
 
   const isIncome = transaction.type === 'income';
-  const amountPrefix = isIncome ? '+' : '-';
+  const isTransfer = transaction.type === 'transfer';
+  const account = transaction.account === 'cash' ? 'cash' : 'bank';
+  const amountPrefix = isTransfer ? '' : isIncome ? '+' : '-';
   const formattedAmount = formatCurrencyAmount(
     transaction.amount,
     currency.symbol,
     currency.minorMultiplier
   );
 
-  const emoji = category?.emoji ?? (isIncome ? '💼' : '✨');
+  const emoji = isTransfer ? '🔁' : (category?.emoji ?? (isIncome ? '💼' : '✨'));
+  const transferDirection = account === 'bank' ? 'Bank → Cash' : 'Cash → Bank';
   const titleText =
     transaction.merchant.length > 0
       ? transaction.merchant
-      : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
+      : isTransfer
+        ? transferDirection
+        : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
   const timeText = transaction.date
     .toDate()
     .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const accountLabel = account === 'cash' ? 'Cash' : 'Bank';
+  const subtitleLead = isTransfer
+    ? `Move money · ${transferDirection}`
+    : `${category?.name ?? 'General'} · ${accountLabel}`;
   const subtitleText =
-    transaction.note.length > 0 ? `${category?.name ?? 'General'} · ${transaction.note}` : `${category?.name ?? 'General'} · ${timeText}`;
+    transaction.note.length > 0 ? `${subtitleLead} · ${transaction.note}` : `${subtitleLead} · ${timeText}`;
 
   const rowCard = (
     <PressableScale
@@ -161,7 +170,11 @@ function TransactionRowComponent({
           style={[
             styles.amount,
             {
-              color: isIncome ? theme.colors.income : theme.colors.textPrimary,
+              color: isTransfer
+                ? theme.colors.accent
+                : isIncome
+                  ? theme.colors.income
+                  : theme.colors.textPrimary,
               fontFamily: theme.fontFamilies.uiBold,
             },
           ]}

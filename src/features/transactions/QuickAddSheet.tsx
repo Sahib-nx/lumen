@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Calendar, ChevronLeft, ChevronRight, Landmark, Wallet } from 'lucide-react-native';
 
 import {
   AmountInput,
@@ -16,18 +16,27 @@ import { addTransaction } from '@/features/transactions/api';
 import { showToast } from '@/lib/toastStore';
 import { toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
-import type { Category, CurrencyMeta, TransactionType } from '@/types/finance';
+import type { AccountType, Category, CurrencyMeta, TransactionType } from '@/types/finance';
 
 export interface QuickAddSheetProps {
   visible: boolean;
   onClose: () => void;
   categories: Category[];
   currency: CurrencyMeta;
+  initialType?: TransactionType;
 }
 
-export function QuickAddSheet({ visible, onClose, categories, currency }: QuickAddSheetProps) {
+export function QuickAddSheet({
+  visible,
+  onClose,
+  categories,
+  currency,
+  initialType = 'expense',
+}: QuickAddSheetProps) {
   const { theme } = useTheme();
-  const [type, setType] = useState<TransactionType>('expense');
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [type, setType] = useState<TransactionType>(initialType);
+  const [account, setAccount] = useState<AccountType>('bank');
   const [amountText, setAmountText] = useState('');
   const [categoryId, setCategoryId] = useState('food');
   const [note, setNote] = useState('');
@@ -35,6 +44,16 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
   const [dayOffset, setDayOffset] = useState(0);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+
+  if (visible !== prevVisible) {
+    setPrevVisible(visible);
+    if (visible) {
+      setType(initialType);
+      setAccount('bank');
+      setErrorMessage(undefined);
+      setSaveState('idle');
+    }
+  }
 
   const effectiveCategoryId = useMemo(() => {
     if (categories.some((c) => c.id === categoryId)) {
@@ -51,7 +70,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
         if (incomeCat) {
           setCategoryId(incomeCat.id);
         }
-      } else if (effectiveCategoryId === 'income') {
+      } else if (nextType === 'expense' && effectiveCategoryId === 'income') {
         const fallback = categories.find((c) => c.id !== 'income')?.id ?? 'food';
         setCategoryId(fallback);
       }
@@ -84,22 +103,34 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
     setSaveState('loading');
     const selectedCategory = categories.find((c) => c.id === effectiveCategoryId);
     const trimmedNote = note.trim();
+    const transferTitle = account === 'bank' ? 'Bank → Cash' : 'Cash → Bank';
 
     addTransaction({
       amount: amountMinor,
       type,
-      categoryId: effectiveCategoryId,
-      merchant: trimmedNote.length > 0 ? trimmedNote : (selectedCategory?.name ?? 'Expense'),
+      account,
+      categoryId: type === 'transfer' ? 'transfer' : effectiveCategoryId,
+      merchant:
+        trimmedNote.length > 0
+          ? trimmedNote
+          : type === 'transfer'
+            ? transferTitle
+            : (selectedCategory?.name ?? 'Expense'),
       note: trimmedNote,
       date: selectedDate,
       source: 'manual',
-      mood,
+      mood: type === 'expense' ? mood : undefined,
     });
 
     setSaveState('success');
-    const verb = type === 'income' ? 'income added' : `logged for ${selectedCategory?.name ?? 'expense'}`;
+    const toastMessage =
+      type === 'transfer'
+        ? `Moved ${currency.symbol}${amountText} (${transferTitle}) 🔁`
+        : `Nice — ${currency.symbol}${amountText} ${
+            type === 'income' ? 'income added' : `logged for ${selectedCategory?.name ?? 'expense'}`
+          } ${selectedCategory?.emoji ?? '✨'}`;
     showToast({
-      message: `Nice — ${currency.symbol}${amountText} ${verb} ${selectedCategory?.emoji ?? '✨'}`,
+      message: toastMessage,
       variant: 'success',
     });
 
@@ -107,11 +138,13 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
       setAmountText('');
       setNote('');
       setMood(undefined);
+      setAccount('bank');
       setDayOffset(0);
       setSaveState('idle');
       onClose();
     }, 550);
   }, [
+    account,
     amountText,
     categories,
     currency.minorMultiplier,
@@ -124,6 +157,15 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
     type,
   ]);
 
+  const amountLabel =
+    type === 'transfer'
+      ? 'Transfer amount'
+      : type === 'income'
+        ? 'Income amount'
+        : 'Expense amount';
+  const submitLabel =
+    type === 'transfer' ? 'Move Money' : type === 'income' ? 'Save Income' : 'Save Expense';
+
   return (
     <BottomSheet onClose={onClose} title="Quick Add" visible={visible}>
       <ScrollView
@@ -135,6 +177,7 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
         <View style={styles.typeRow}>
           <Chip label="Expense" onPress={() => handleSelectType('expense')} selected={type === 'expense'} />
           <Chip label="Income" onPress={() => handleSelectType('income')} selected={type === 'income'} />
+          <Chip label="Move money" onPress={() => handleSelectType('transfer')} selected={type === 'transfer'} />
           <View style={styles.dateStepper}>
             <PressableScale
               accessibilityLabel="Previous day"
@@ -162,31 +205,79 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
 
         <AmountInput
           currencySymbol={currency.symbol}
-          label={type === 'income' ? 'Income amount' : 'Expense amount'}
+          label={amountLabel}
           onChange={setAmountText}
           value={amountText}
         />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catScroll}>
-          {categories.map((cat) => (
-            <Chip
-              key={cat.id}
-              emoji={cat.emoji}
-              label={cat.name}
-              onPress={() => setCategoryId(cat.id)}
-              selected={effectiveCategoryId === cat.id}
-            />
-          ))}
-        </ScrollView>
+        <View style={styles.accountSection}>
+          <Text
+            style={[
+              styles.accountLabel,
+              { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+            ]}
+          >
+            {type === 'transfer' ? 'Direction' : type === 'income' ? 'Received in' : 'Paid from'}
+          </Text>
+          <View style={styles.accountRow}>
+            {type === 'transfer' ? (
+              <>
+                <Chip
+                  label="Bank → Cash"
+                  onPress={() => setAccount('bank')}
+                  selected={account === 'bank'}
+                />
+                <Chip
+                  label="Cash → Bank"
+                  onPress={() => setAccount('cash')}
+                  selected={account === 'cash'}
+                />
+              </>
+            ) : (
+              <>
+                <Chip
+                  icon={<Landmark size={14} color={account === 'bank' ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />}
+                  label="Bank (UPI / Card)"
+                  onPress={() => setAccount('bank')}
+                  selected={account === 'bank'}
+                />
+                <Chip
+                  icon={<Wallet size={14} color={account === 'cash' ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />}
+                  label="Cash"
+                  onPress={() => setAccount('cash')}
+                  selected={account === 'cash'}
+                />
+              </>
+            )}
+          </View>
+        </View>
 
-        <TextField label="Merchant or note (optional)" onChangeText={setNote} value={note} />
+        {type !== 'transfer' ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catScroll}>
+            {categories.map((cat) => (
+              <Chip
+                key={cat.id}
+                emoji={cat.emoji}
+                label={cat.name}
+                onPress={() => setCategoryId(cat.id)}
+                selected={effectiveCategoryId === cat.id}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+
+        <TextField
+          label={type === 'transfer' ? 'Note (optional)' : 'Merchant or note (optional)'}
+          onChangeText={setNote}
+          value={note}
+        />
 
         {type === 'expense' ? <MoodSelector onChange={setMood} value={mood} /> : null}
 
         <AppButton
           errorMessage={errorMessage}
           fullWidth
-          label={type === 'income' ? 'Save Income' : 'Save Expense'}
+          label={submitLabel}
           onPress={handleSave}
           onResetState={() => setSaveState('idle')}
           state={saveState}
@@ -199,11 +290,14 @@ export function QuickAddSheet({ visible, onClose, categories, currency }: QuickA
 }
 
 const styles = StyleSheet.create({
-  scrollMax: { maxHeight: 560 },
+  scrollMax: { maxHeight: 590 },
   scrollContent: { gap: 14, paddingBottom: 8 },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   dateStepper: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 },
   dateIconBtn: { minHeight: 48, minWidth: 36, alignItems: 'center', justifyContent: 'center' },
   dateText: { fontSize: 13 },
+  accountSection: { gap: 6 },
+  accountLabel: { fontSize: 12 },
+  accountRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   catScroll: { gap: 8, paddingVertical: 2 },
 });

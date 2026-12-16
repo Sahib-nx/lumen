@@ -2,11 +2,12 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { Database, FolderKanban, LogOut, Moon, Palette, PieChart, Smartphone, Sun, User } from 'lucide-react-native';
+import { BookOpen, BookOpenCheck, Database, FolderKanban, Landmark, LogOut, Moon, Palette, PieChart, Repeat, Smartphone, Sun, User } from 'lucide-react-native';
 
 import { AppButton, type AppButtonState, Card, Chip, GlassHeader, OfflinePill, SyncingDot } from '@/components';
 import { signOutUser } from '@/features/auth/api';
 import { useAuthStore } from '@/features/auth/authStore';
+import { BalancesSheet } from '@/features/home/BalancesSheet';
 import { useProfile } from '@/features/profile/api';
 import { AboutUpdateCard } from '@/features/settings/AboutUpdateCard';
 import { AppLockSettingsCard } from '@/features/settings/AppLockSettingsCard';
@@ -15,7 +16,9 @@ import { GeminiSettingsCards } from '@/features/settings/GeminiSettingsCards';
 import { NotificationsSettingsCard } from '@/features/settings/NotificationsSettingsCard';
 import { seedStressTransactions } from '@/features/transactions/stressSeeder';
 import { showToast } from '@/lib/toastStore';
+import { formatCurrencyAmount } from '@/lib/utils/date';
 import { useTheme, type ThemeMode } from '@/theme';
+import { CURRENCY_MAP } from '@/types/finance';
 
 const THEME_OPTIONS: readonly { mode: ThemeMode; label: string }[] = [
   { mode: 'system', label: 'System' },
@@ -30,7 +33,9 @@ export default function SettingsScreen() {
   const { profile, hasPendingWrites } = useProfile();
   const [signOutState, setSignOutState] = useState<AppButtonState>('idle');
   const [seedState, setSeedState] = useState<AppButtonState>('idle');
+  const [balancesOpen, setBalancesOpen] = useState(false);
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
 
   const handleSignOut = useCallback(async () => {
     setSignOutState('loading');
@@ -117,6 +122,38 @@ export default function SettingsScreen() {
               onPress={() => router.push('/settings/budgets')}
               variant="secondary"
             />
+            <AppButton
+              fullWidth
+              icon={<Repeat size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+              label="Recurring Bills & Income"
+              onPress={() => router.push('/settings/recurring')}
+              variant="secondary"
+            />
+            <AppButton
+              fullWidth
+              icon={<BookOpenCheck size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+              label="Udhaar Book"
+              onPress={() => router.push('/udhaar')}
+              variant="secondary"
+            />
+            <AppButton
+              fullWidth
+              icon={<BookOpen size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+              label="My Price Book"
+              onPress={() => router.push('/price-book')}
+              variant="secondary"
+            />
+            <AppButton
+              fullWidth
+              icon={<Landmark size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+              label={
+                profile?.balances
+                  ? `Bank & Cash (${formatCurrencyAmount(profile.balances.bank + profile.balances.cash, currency.symbol, currency.minorMultiplier)})`
+                  : 'Set Bank & Cash Balances'
+              }
+              onPress={() => setBalancesOpen(true)}
+              variant="secondary"
+            />
           </View>
         </Card>
 
@@ -175,6 +212,14 @@ export default function SettingsScreen() {
           Lumen v{appVersion}
         </Text>
       </ScrollView>
+
+      <BalancesSheet
+        currency={currency}
+        existingSetAt={profile?.balancesSetAt}
+        initialBalances={profile?.balances}
+        onClose={() => setBalancesOpen(false)}
+        visible={balancesOpen}
+      />
     </View>
   );
 }

@@ -42,6 +42,16 @@ export function MagicLogPreviewCard({
   const minorAmount = toMinorUnits(draft.amountMajor, currency.minorMultiplier);
   const amountFormatted = formatCurrencyAmount(minorAmount, currency.symbol, currency.minorMultiplier);
   const dateLabel = formatAiRelativeDate(draft.dateIso);
+  const account = draft.account === 'cash' ? 'cash' : 'bank';
+  const isTransfer = draft.type === 'transfer';
+  const accountText = isTransfer
+    ? account === 'cash'
+      ? 'Cash → Bank'
+      : 'Bank → Cash'
+    : account === 'cash'
+      ? 'Cash'
+      : 'Bank';
+  const typeLabel = isTransfer ? 'Move money' : draft.type === 'income' ? 'Income' : 'Expense';
 
   return (
     <Animated.View
@@ -57,7 +67,7 @@ export function MagicLogPreviewCard({
     >
       <View style={styles.cardTop}>
         <View style={[styles.emojiBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
-          <Text style={styles.emoji}>{cat?.emoji ?? '✨'}</Text>
+          <Text style={styles.emoji}>{isTransfer ? '🔁' : (cat?.emoji ?? '✨')}</Text>
         </View>
         <View style={styles.cardMeta}>
           <Text
@@ -67,7 +77,7 @@ export function MagicLogPreviewCard({
               { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold },
             ]}
           >
-            {cat?.name ?? 'Other'} · {draft.merchant} · {amountFormatted}
+            {isTransfer ? accountText : `${cat?.name ?? 'Other'} · ${draft.merchant}`} · {amountFormatted}
           </Text>
           <Text
             style={[
@@ -75,7 +85,7 @@ export function MagicLogPreviewCard({
               { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
             ]}
           >
-            {dateLabel} · {draft.type === 'income' ? 'Income' : 'Expense'}
+            {dateLabel} · {typeLabel} · {accountText}
             {draft.learnedFromMemory ? ' · Remembered' : ''}
           </Text>
         </View>
@@ -117,12 +127,47 @@ export function MagicLogPreviewCard({
               onPress={() => onUpdate(draft.localId, { type: 'income' })}
               selected={draft.type === 'income'}
             />
+            <Chip
+              label="Move money"
+              onPress={() => onUpdate(draft.localId, { type: 'transfer', categoryId: 'transfer' })}
+              selected={draft.type === 'transfer'}
+            />
+          </View>
+
+          <View style={styles.typeRow}>
+            {isTransfer ? (
+              <>
+                <Chip
+                  label="Bank → Cash"
+                  onPress={() => onUpdate(draft.localId, { account: 'bank' })}
+                  selected={account === 'bank'}
+                />
+                <Chip
+                  label="Cash → Bank"
+                  onPress={() => onUpdate(draft.localId, { account: 'cash' })}
+                  selected={account === 'cash'}
+                />
+              </>
+            ) : (
+              <>
+                <Chip
+                  label="Bank"
+                  onPress={() => onUpdate(draft.localId, { account: 'bank' })}
+                  selected={account === 'bank'}
+                />
+                <Chip
+                  label="Cash"
+                  onPress={() => onUpdate(draft.localId, { account: 'cash' })}
+                  selected={account === 'cash'}
+                />
+              </>
+            )}
           </View>
 
           <View style={styles.twoCol}>
             <View style={styles.flex}>
               <TextField
-                label="Merchant"
+                label={isTransfer ? 'Label' : 'Merchant'}
                 onChangeText={(merchant) => onUpdate(draft.localId, { merchant })}
                 value={draft.merchant}
               />
@@ -140,17 +185,19 @@ export function MagicLogPreviewCard({
             </View>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-            {categories.map((c) => (
-              <Chip
-                key={c.id}
-                emoji={c.emoji}
-                label={c.name}
-                onPress={() => onUpdate(draft.localId, { categoryId: c.id })}
-                selected={draft.categoryId === c.id}
-              />
-            ))}
-          </ScrollView>
+          {!isTransfer ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+              {categories.map((c) => (
+                <Chip
+                  key={c.id}
+                  emoji={c.emoji}
+                  label={c.name}
+                  onPress={() => onUpdate(draft.localId, { categoryId: c.id })}
+                  selected={draft.categoryId === c.id}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
     </Animated.View>

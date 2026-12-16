@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, MessageSquareText } from 'lucide-react-native';
+import { BookOpen, CalendarHeart, ChevronLeft, ChevronRight, MessageSquareText, Scale } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AppButton, GlassHeader, OfflinePill, PressableScale } from '@/components';
+import { useCategories } from '@/features/categories/api';
 import { AiForecastAndLeaksSection } from '@/features/insights/AiForecastAndLeaksSection';
 import { FutureYouCard } from '@/features/insights/FutureYouCard';
 import { GoalsCard } from '@/features/insights/GoalsCard';
@@ -10,6 +11,7 @@ import { MoodInsightsCard } from '@/features/insights/MoodInsightsCard';
 import { SpendingChartsCard } from '@/features/insights/SpendingChartsCard';
 import { SubscriptionRadarCard } from '@/features/insights/SubscriptionRadarCard';
 import { useInsightsController } from '@/features/insights/useInsightsController';
+import { useRecurringItems } from '@/features/recurring/api';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatMonthLabel } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
@@ -19,6 +21,8 @@ export default function InsightsScreen() {
   const { isTablet } = useBreakpoint();
   const router = useRouter();
   const ctrl = useInsightsController();
+  const { categories } = useCategories();
+  const { items: recurringItems } = useRecurringItems();
 
   return (
     <View style={styles.flex}>
@@ -92,8 +96,37 @@ export default function InsightsScreen() {
             <MoodInsightsCard report={ctrl.moodReport} />
             <GoalsCard currency={ctrl.currency} />
             <SubscriptionRadarCard
+              categories={categories}
               currency={ctrl.currency}
+              recurringItems={recurringItems}
               subscriptions={ctrl.subscriptions}
+            />
+            <View style={styles.toolsRow}>
+              <View style={styles.toolBtnWrap}>
+                <AppButton
+                  fullWidth
+                  icon={<Scale color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
+                  label="Should I buy this?"
+                  onPress={() => router.push('/purchase-check')}
+                  variant="secondary"
+                />
+              </View>
+              <View style={styles.toolBtnWrap}>
+                <AppButton
+                  fullWidth
+                  icon={<CalendarHeart color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
+                  label="Season Planner"
+                  onPress={() => router.push('/season-planner')}
+                  variant="secondary"
+                />
+              </View>
+            </View>
+            <AppButton
+              fullWidth
+              icon={<BookOpen color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
+              label="My Price Book"
+              onPress={() => router.push('/price-book')}
+              variant="secondary"
             />
             <AppButton
               fullWidth
@@ -126,4 +159,6 @@ const styles = StyleSheet.create({
   grid: { gap: 14 },
   tabletGrid: { flexDirection: 'row', alignItems: 'flex-start' },
   col: { flex: 1, gap: 14 },
+  toolsRow: { flexDirection: 'row', gap: 10 },
+  toolBtnWrap: { flex: 1 },
 });

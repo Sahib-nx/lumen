@@ -5,6 +5,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AppButton, type AppButtonState, Card, Chip, PressableScale } from '@/components';
 import { useBudgets } from '@/features/budgets/api';
 import { useProfile } from '@/features/profile/api';
+import { useRecurringItems } from '@/features/recurring/api';
+import {
+  computeSafeToSpendMetrics,
+  computeUnpaidBillsBeforeMonthEnd,
+} from '@/features/recurring/recurringMath';
 import { useSummary } from '@/features/transactions/api';
 import {
   disableDailyPulse,
@@ -33,6 +38,7 @@ export function NotificationsSettingsCard() {
   const { profile } = useProfile();
   const { summary } = useSummary(currentMonth);
   const { budgets } = useBudgets(currentMonth);
+  const { items: recurringItems } = useRecurringItems();
 
   const [config, setConfig] = useState(() => getDailyPulseConfig());
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
@@ -41,9 +47,19 @@ export function NotificationsSettingsCard() {
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
   const overallBudget = budgets.find((b) => b.categoryId === 'overall');
   const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
-  const leftMinor = Math.max(0, budgetMinor - summary.totalSpent);
   const daysLeft = getRemainingDaysInMonth();
-  const safeDailyMinor = Math.round(leftMinor / daysLeft);
+  const unpaidBillsMinor = useMemo(
+    () => computeUnpaidBillsBeforeMonthEnd(recurringItems),
+    [recurringItems]
+  );
+  const safeMetrics = computeSafeToSpendMetrics({
+    budgetMinor,
+    spentMinor: summary.totalSpent,
+    unpaidBillsMinor,
+    daysLeft,
+    minorMultiplier: currency.minorMultiplier,
+  });
+  const safeDailyMinor = Math.round(safeMetrics.safeTotalMinor / daysLeft);
   const safeDailyFormatted = formatCurrencyAmount(
     safeDailyMinor,
     currency.symbol,

@@ -11,12 +11,17 @@ import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppLockGate, EnvConfigErrorScreen, ToastHost } from '@/components';
 import { SplashFadeOverlay } from '@/components/SplashFadeOverlay';
 import { startAuthListener, useAuthStore } from '@/features/auth/authStore';
+import {
+  extractSharedImageFile,
+  usePendingShareStore,
+} from '@/features/share/shareStore';
 import { InAppUpdatePrompt } from '@/features/updater/InAppUpdatePrompt';
 import { useAppUpdaterLifecycle } from '@/features/updater/useAppUpdaterLifecycle';
 import { hydrateGeminiKeyStatus } from '@/lib/ai';
@@ -35,6 +40,8 @@ function AppShell() {
   const authUser = useAuthStore((state) => state.user);
   const authInitialized = useAuthStore((state) => state.initialized);
   const onboardingDone = useAuthStore((state) => state.onboardingDone);
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+  const pendingImage = usePendingShareStore((state) => state.pendingImage);
 
   const [fontsLoaded, fontError] = useFonts({
     Manrope_400Regular,
@@ -86,6 +93,17 @@ function AppShell() {
   }, [appReady]);
 
   useEffect(() => {
+    if (!hasShareIntent) {
+      return;
+    }
+    const extracted = extractSharedImageFile(shareIntent);
+    if (extracted) {
+      usePendingShareStore.getState().setPendingImage(extracted);
+    }
+    resetShareIntent();
+  }, [hasShareIntent, resetShareIntent, shareIntent]);
+
+  useEffect(() => {
     if (!appReady || !envValidation.ok || firebaseInitError) {
       return;
     }
@@ -105,10 +123,25 @@ function AppShell() {
       }
       return;
     }
+    if (pendingImage) {
+      if (rootSegment !== 'share-preview' && rootSegment !== 'connect-gemini') {
+        router.replace('/share-preview');
+      }
+      return;
+    }
     if (rootSegment === '(auth)' || rootSegment === 'onboarding') {
       router.replace('/(tabs)');
     }
-  }, [appReady, authUser, envValidation.ok, firebaseInitError, onboardingDone, router, segments]);
+  }, [
+    appReady,
+    authUser,
+    envValidation.ok,
+    firebaseInitError,
+    onboardingDone,
+    pendingImage,
+    router,
+    segments,
+  ]);
 
   if (!envValidation.ok) {
     return (
@@ -148,8 +181,14 @@ function AppShell() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="connect-gemini" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="share-preview" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="purchase-check" options={{ headerShown: false }} />
+        <Stack.Screen name="season-planner" options={{ headerShown: false }} />
+        <Stack.Screen name="udhaar" options={{ headerShown: false }} />
+        <Stack.Screen name="price-book" options={{ headerShown: false }} />
         <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
         <Stack.Screen name="settings/budgets" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/recurring" options={{ headerShown: false }} />
         <Stack.Screen name="dev/gallery" options={{ headerShown: false }} />
       </Stack>
       <ToastHost />
@@ -162,13 +201,15 @@ function AppShell() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={styles.flex}>
-      <SafeAreaProvider>
-        <ThemeProvider>
-          <AppShell />
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <ShareIntentProvider options={{ resetOnBackground: false }}>
+      <GestureHandlerRootView style={styles.flex}>
+        <SafeAreaProvider>
+          <ThemeProvider>
+            <AppShell />
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ShareIntentProvider>
   );
 }
 

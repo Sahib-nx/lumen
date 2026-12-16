@@ -33,7 +33,7 @@ import { CURRENCY_MAP } from '@/types/finance';
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export function useInsightsController() {
-  const hasGeminiKey = useGeminiKeyStore((s) => s.hasKey);
+  const hasGeminiKey = useGeminiKeyStore((s) => s.hasKey && s.privacyAck);
   const currentCalendarMonth = useMemo(() => getMonthKey(), []);
   const [selectedMonth, setSelectedMonth] = useState(currentCalendarMonth);
   const prevMonth = useMemo(() => shiftMonthKey(selectedMonth, -1), [selectedMonth]);

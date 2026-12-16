@@ -1,21 +1,27 @@
 import { useState } from 'react';
-import { Bell, BellOff, Repeat } from 'lucide-react-native';
+import { Bell, BellOff, Check, Plus, Repeat } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card, PressableScale } from '@/components';
 import type { SubscriptionCandidate } from '@/features/insights/analyticsTypes';
 import {
+  RecurringFormSheet,
+  type RecurringDraftSeed,
+} from '@/features/recurring/RecurringFormSheet';
+import {
   getScheduledSubscriptionIds,
   toggleSubscriptionReminder,
 } from '@/lib/notifications/dailyPulse';
 import { showToast } from '@/lib/toastStore';
-import { formatCurrencyAmount } from '@/lib/utils/date';
+import { formatCurrencyAmount, normalizeMerchantKey } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
-import type { CurrencyMeta } from '@/types/finance';
+import type { Category, CurrencyMeta, RecurringItem } from '@/types/finance';
 
 export interface SubscriptionRadarCardProps {
   subscriptions: SubscriptionCandidate[];
   currency: CurrencyMeta;
+  categories?: Category[];
+  recurringItems?: RecurringItem[];
 }
 
 function formatNextDate(ms: number): string {
@@ -25,10 +31,17 @@ function formatNextDate(ms: number): string {
 export function SubscriptionRadarCard({
   subscriptions,
   currency,
+  categories = [],
+  recurringItems = [],
 }: SubscriptionRadarCardProps) {
   const { theme } = useTheme();
   const [reminderMap, setReminderMap] = useState<Record<string, string>>(() =>
     getScheduledSubscriptionIds()
+  );
+  const [confirmSeed, setConfirmSeed] = useState<RecurringDraftSeed | null>(null);
+
+  const trackedNames = new Set(
+    recurringItems.map((item) => normalizeMerchantKey(item.name))
   );
 
   const handleToggle = async (item: SubscriptionCandidate) => {
@@ -90,6 +103,7 @@ export function SubscriptionRadarCard({
         <View style={styles.list}>
           {subscriptions.map((item, idx) => {
             const reminderActive = Boolean(reminderMap[item.id]);
+            const isTracked = trackedNames.has(normalizeMerchantKey(item.merchant));
             return (
               <View
                 key={item.id}
@@ -135,6 +149,53 @@ export function SubscriptionRadarCard({
 
                 <PressableScale
                   accessibilityLabel={
+                    isTracked
+                      ? `${item.merchant} tracked as recurring`
+                      : `Confirm ${item.merchant} as recurring bill`
+                  }
+                  disabled={isTracked}
+                  haptic="selection"
+                  onPress={() =>
+                    setConfirmSeed({
+                      name: item.merchant,
+                      amountMinor: item.averageAmountMinor,
+                      type: 'expense',
+                      categoryId: item.categoryId,
+                      account: 'bank',
+                      frequency: item.cadence === 'weekly' ? 'weekly' : 'monthly',
+                      nextDueDate: new Date(item.nextExpectedDateMs),
+                    })
+                  }
+                  style={[
+                    styles.trackBtn,
+                    {
+                      backgroundColor: isTracked
+                        ? theme.colors.surfaceSecondary
+                        : theme.colors.primarySoft,
+                      borderColor: isTracked ? theme.colors.border : theme.colors.primary,
+                    },
+                  ]}
+                >
+                  {isTracked ? (
+                    <Check size={14} color={theme.colors.success} strokeWidth={2} />
+                  ) : (
+                    <Plus size={14} color={theme.colors.primary} strokeWidth={2} />
+                  )}
+                  <Text
+                    style={[
+                      styles.trackBtnText,
+                      {
+                        color: isTracked ? theme.colors.textSecondary : theme.colors.primary,
+                        fontFamily: theme.fontFamilies.uiSemiBold,
+                      },
+                    ]}
+                  >
+                    {isTracked ? 'Added' : 'Track'}
+                  </Text>
+                </PressableScale>
+
+                <PressableScale
+                  accessibilityLabel={
                     reminderActive
                       ? `Disable reminder for ${item.merchant}`
                       : `Remind me before ${item.merchant}`
@@ -162,6 +223,15 @@ export function SubscriptionRadarCard({
           })}
         </View>
       )}
+
+      <RecurringFormSheet
+        categories={categories}
+        currency={currency}
+        onClose={() => setConfirmSeed(null)}
+        seed={confirmSeed}
+        title="Confirm Recurring Bill"
+        visible={Boolean(confirmSeed)}
+      />
     </Card>
   );
 }
@@ -192,6 +262,16 @@ const styles = StyleSheet.create({
   merchant: { fontSize: 14, marginBottom: 2 },
   subtext: { fontSize: 12, textTransform: 'capitalize' },
   amount: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  trackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    minHeight: 38,
+  },
+  trackBtnText: { fontSize: 12 },
   bellBtn: {
     width: 48,
     height: 48,

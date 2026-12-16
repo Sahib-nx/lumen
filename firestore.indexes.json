@@ -32,6 +32,14 @@
         { "fieldPath": "month", "order": "ASCENDING" },
         { "fieldPath": "categoryId", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "recurring",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "active", "order": "ASCENDING" },
+        { "fieldPath": "nextDueDate", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

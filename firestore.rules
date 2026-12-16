@@ -14,6 +14,13 @@ service cloud.firestore {
       return currency in ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD'];
     }
 
+    function isValidBalances(balances) {
+      return balances is map
+        && balances.keys().hasOnly(['bank', 'cash'])
+        && (!('bank' in balances) || balances.bank is int)
+        && (!('cash' in balances) || balances.cash is int);
+    }
+
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow create, update: if isOwner(userId)
@@ -23,7 +30,9 @@ service cloud.firestore {
         && isValidCurrency(request.resource.data.currency)
         && request.resource.data.monthlyIncome is number
         && request.resource.data.monthlyIncome >= 0
-        && request.resource.data.onboardingDone is bool;
+        && request.resource.data.onboardingDone is bool
+        && (!('balances' in request.resource.data) || isValidBalances(request.resource.data.balances))
+        && (!('balancesSetAt' in request.resource.data) || request.resource.data.balancesSetAt == null || request.resource.data.balancesSetAt is timestamp);
       allow delete: if isOwner(userId);
 
       match /categories/{categoryId} {
@@ -46,7 +55,8 @@ service cloud.firestore {
         allow create, update: if isOwner(userId)
           && request.resource.data.amount is int
           && request.resource.data.amount > 0
-          && request.resource.data.type in ['expense', 'income']
+          && request.resource.data.type in ['expense', 'income', 'transfer']
+          && (!('account' in request.resource.data) || request.resource.data.account in ['bank', 'cash'])
           && request.resource.data.source in ['manual', 'text', 'voice', 'receipt']
           && request.resource.data.categoryId is string
           && request.resource.data.categoryId.size() > 0
@@ -55,7 +65,8 @@ service cloud.firestore {
           && request.resource.data.note is string
           && request.resource.data.note.size() <= 500
           && request.resource.data.date is timestamp
-          && (!('mood' in request.resource.data) || request.resource.data.mood is string);
+          && (!('mood' in request.resource.data) || request.resource.data.mood is string)
+          && (!('upiRef' in request.resource.data) || (request.resource.data.upiRef is string && request.resource.data.upiRef.size() <= 80));
         allow delete: if isOwner(userId);
       }
 
@@ -102,6 +113,70 @@ service cloud.firestore {
         allow create, update: if isOwner(userId)
           && request.resource.data.categoryId is string
           && request.resource.data.categoryId.size() > 0;
+        allow delete: if isOwner(userId);
+      }
+
+      match /recurring/{recurringId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.type in ['expense', 'income']
+          && request.resource.data.categoryId is string
+          && request.resource.data.categoryId.size() > 0
+          && request.resource.data.account in ['bank', 'cash']
+          && request.resource.data.frequency in ['weekly', 'monthly', 'yearly']
+          && request.resource.data.nextDueDate is timestamp
+          && request.resource.data.active is bool;
+        allow delete: if isOwner(userId);
+      }
+
+      match /events/{eventId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.date is timestamp
+          && request.resource.data.expectedCost is int
+          && request.resource.data.expectedCost > 0
+          && request.resource.data.alreadySaved is int
+          && request.resource.data.alreadySaved >= 0;
+        allow delete: if isOwner(userId);
+      }
+
+      match /debts/{debtId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.person is string
+          && request.resource.data.person.size() > 0
+          && request.resource.data.person.size() <= 80
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.direction in ['theyOwe', 'iOwe']
+          && request.resource.data.account in ['bank', 'cash']
+          && request.resource.data.date is timestamp
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.payments is list
+          && (!('skipBalanceChange' in request.resource.data) || request.resource.data.skipBalanceChange is bool);
+        allow delete: if isOwner(userId);
+      }
+
+      match /items/{itemKey} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 80
+          && request.resource.data.unit is string
+          && request.resource.data.unit.size() > 0
+          && request.resource.data.unit.size() <= 20
+          && request.resource.data.entries is list
+          && request.resource.data.entries.size() <= 24;
         allow delete: if isOwner(userId);
       }
     }

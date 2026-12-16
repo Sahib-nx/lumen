@@ -108,6 +108,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
         },
       ],
+      [
+        'expo-share-intent',
+        {
+          androidIntentFilters: ['image/*'],
+          disableIOS: true,
+        },
+      ],
       './plugins/withLumenBrandAssets',
       './plugins/withAndroidSigning',
       './plugins/withApkInstaller',

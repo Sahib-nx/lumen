@@ -12,11 +12,13 @@ import {
 import type { SubscriptionCandidate } from '@/features/insights/analyticsTypes';
 import { appStorage } from '@/lib/storage';
 import { formatCurrencyAmount } from '@/lib/utils/date';
-import type { CurrencyMeta } from '@/types/finance';
+import type { CurrencyMeta, RecurringItem, SeasonEvent } from '@/types/finance';
 
 const CHANNEL_ID = 'lumen-reminders';
 const PULSE_CONFIG_KEY = 'lumen.notifications.daily_pulse.v1';
 const SUB_REMINDERS_KEY = 'lumen.notifications.sub_reminders.v1';
+const RECURRING_REMINDERS_KEY = 'lumen.notifications.recurring_reminders.v1';
+const EVENT_REMINDERS_KEY = 'lumen.notifications.event_reminders.v1';
 
 let handlerConfigured = false;
 
@@ -217,4 +219,218 @@ export async function toggleSubscriptionReminder(
   map[candidate.id] = scheduledId;
   appStorage.setString(SUB_REMINDERS_KEY, JSON.stringify(map));
   return map;
+}
+
+function readRecurringReminderMap(): Record<string, string> {
+  const raw = appStorage.getString(RECURRING_REMINDERS_KEY);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export async function cancelRecurringBillReminder(recurringId: string): Promise<void> {
+  const map = readRecurringReminderMap();
+  const existingId = map[recurringId];
+  if (existingId) {
+    await cancelScheduledNotificationAsync(existingId).catch(() => undefined);
+    delete map[recurringId];
+    appStorage.setString(RECURRING_REMINDERS_KEY, JSON.stringify(map));
+  }
+}
+
+export async function clearAllRecurringBillReminders(): Promise<void> {
+  const map = readRecurringReminderMap();
+  for (const notificationId of Object.values(map)) {
+    await cancelScheduledNotificationAsync(notificationId).catch(() => undefined);
+  }
+  appStorage.remove(RECURRING_REMINDERS_KEY);
+}
+
+/**
+ * Schedules a local reminder 1 day before an active recurring bill's nextDueDate.
+ */
+export async function syncRecurringBillReminder(
+  item: RecurringItem,
+  currency: CurrencyMeta,
+  options: { promptPermission?: boolean } = {}
+): Promise<void> {
+  await cancelRecurringBillReminder(item.id);
+  if (!item.active || item.type !== 'expense') {
+    return;
+  }
+
+  const perms = await getPermissionsAsync();
+  let granted = perms.granted;
+  if (!granted && options.promptPermission) {
+    granted = await requestNotificationPermission();
+  }
+  if (!granted) {
+    return;
+  }
+
+  await ensureChannel();
+
+  const rawDue = item.nextDueDate as unknown;
+  const due =
+    rawDue instanceof Date
+      ? rawDue
+      : typeof (rawDue as { toDate?: () => Date })?.toDate === 'function'
+        ? (rawDue as { toDate: () => Date }).toDate()
+        : new Date();
+  const oneDayBeforeMorning = new Date(
+    due.getFullYear(),
+    due.getMonth(),
+    due.getDate() - 1,
+    9,
+    0,
+    0,
+    0
+  );
+  const dueDayEnd = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 23, 59, 59, 999);
+  if (dueDayEnd.getTime() <= Date.now()) {
+    return;
+  }
+
+  const triggerDate =
+    oneDayBeforeMorning.getTime() > Date.now()
+      ? oneDayBeforeMorning
+      : new Date(Date.now() + 60_000);
+
+  const formattedAmt = formatCurrencyAmount(
+    item.amount,
+    currency.symbol,
+    currency.minorMultiplier
+  );
+
+  const scheduledId = await scheduleNotificationAsync({
+    content: {
+      title: `Bill due tomorrow: ${item.name}`,
+      body: `${formattedAmt} (${item.frequency}) is due soon.`,
+      sound: true,
+    },
+    trigger: {
+      type: SchedulableTriggerInputTypes.DATE,
+      channelId: CHANNEL_ID,
+      date: triggerDate,
+    },
+  });
+
+  const map = readRecurringReminderMap();
+  map[item.id] = scheduledId;
+  appStorage.setString(RECURRING_REMINDERS_KEY, JSON.stringify(map));
+}
+
+function readEventReminderMap(): Record<string, string> {
+  const raw = appStorage.getString(EVENT_REMINDERS_KEY);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export async function cancelSeasonEventReminder(eventId: string): Promise<void> {
+  const map = readEventReminderMap();
+  const existingId = map[eventId];
+  if (existingId) {
+    await cancelScheduledNotificationAsync(existingId).catch(() => undefined);
+    delete map[eventId];
+    appStorage.setString(EVENT_REMINDERS_KEY, JSON.stringify(map));
+  }
+}
+
+export async function clearAllSeasonEventReminders(): Promise<void> {
+  const map = readEventReminderMap();
+  for (const notificationId of Object.values(map)) {
+    await cancelScheduledNotificationAsync(notificationId).catch(() => undefined);
+  }
+  appStorage.remove(EVENT_REMINDERS_KEY);
+}
+
+/**
+ * Schedules a local reminder 30 days before a Season Planner event.
+ */
+export async function syncSeasonEventReminder(
+  event: SeasonEvent,
+  currency: CurrencyMeta,
+  options: { promptPermission?: boolean } = {}
+): Promise<void> {
+  await cancelSeasonEventReminder(event.id);
+
+  const perms = await getPermissionsAsync();
+  let granted = perms.granted;
+  if (!granted && options.promptPermission) {
+    granted = await requestNotificationPermission();
+  }
+  if (!granted) {
+    return;
+  }
+
+  await ensureChannel();
+
+  const rawDate = event.date as unknown;
+  const eventDate =
+    rawDate instanceof Date
+      ? rawDate
+      : typeof (rawDate as { toDate?: () => Date })?.toDate === 'function'
+        ? (rawDate as { toDate: () => Date }).toDate()
+        : new Date();
+
+  const eventDayEnd = new Date(
+    eventDate.getFullYear(),
+    eventDate.getMonth(),
+    eventDate.getDate(),
+    23,
+    59,
+    59,
+    999
+  );
+  if (eventDayEnd.getTime() <= Date.now()) {
+    return;
+  }
+
+  const thirtyDaysBefore = new Date(
+    eventDate.getFullYear(),
+    eventDate.getMonth(),
+    eventDate.getDate() - 30,
+    9,
+    0,
+    0,
+    0
+  );
+  const triggerDate =
+    thirtyDaysBefore.getTime() > Date.now()
+      ? thirtyDaysBefore
+      : new Date(Date.now() + 60_000);
+
+  const remainingMinor = Math.max(0, event.expectedCost - event.alreadySaved);
+  const remainingFormatted = formatCurrencyAmount(
+    remainingMinor,
+    currency.symbol,
+    currency.minorMultiplier
+  );
+
+  const scheduledId = await scheduleNotificationAsync({
+    content: {
+      title: `Season Planner · ${event.name} in 30 days`,
+      body:
+        remainingMinor > 0
+          ? `${remainingFormatted} left to reach your target.`
+          : 'You have saved the full amount for this event.',
+      sound: true,
+    },
+    trigger: {
+      type: SchedulableTriggerInputTypes.DATE,
+      channelId: CHANNEL_ID,
+      date: triggerDate,
+    },
+  });
+
+  const map = readEventReminderMap();
+  map[event.id] = scheduledId;
+  appStorage.setString(EVENT_REMINDERS_KEY, JSON.stringify(map));
 }

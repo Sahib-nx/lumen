@@ -25,6 +25,7 @@ import { hapticError, hapticSelection, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
 
+import { GeminiPrivacyNoticeCard } from './GeminiPrivacyNoticeCard';
 import { GeminiSetupSteps } from './GeminiSetupSteps';
 
 function ConnectGeminiContent() {
@@ -33,6 +34,7 @@ function ConnectGeminiContent() {
   const router = useRouter();
   const hasKey = useGeminiKeyStore((state) => state.hasKey);
   const maskedKey = useGeminiKeyStore((state) => state.maskedKey);
+  const privacyAck = useGeminiKeyStore((state) => state.privacyAck);
 
   const [keyInput, setKeyInput] = useState('');
   const [revealKey, setRevealKey] = useState(false);
@@ -55,6 +57,12 @@ function ConnectGeminiContent() {
   }, []);
 
   const handleTest = useCallback(async () => {
+    if (!privacyAck) {
+      void hapticError();
+      setTestFeedback({ ok: false, text: 'Tap "I understand" on the privacy notice first.' });
+      setTestState('error');
+      return;
+    }
     const trimmed = keyInput.trim();
     if (!trimmed) {
       void hapticError();
@@ -75,9 +83,15 @@ function ConnectGeminiContent() {
         text: error instanceof Error ? error.message : 'Key test failed. Verify your key and connection.',
       });
     }
-  }, [keyInput]);
+  }, [keyInput, privacyAck]);
 
   const handleSave = useCallback(async () => {
+    if (!privacyAck) {
+      void hapticError();
+      setSaveError('Tap "I understand" on the privacy notice first.');
+      setSaveState('error');
+      return;
+    }
     setSaveError(undefined);
     setSaveState('loading');
     try {
@@ -94,7 +108,7 @@ function ConnectGeminiContent() {
       setSaveError(error instanceof Error ? error.message : 'Could not save key.');
       setSaveState('error');
     }
-  }, [keyInput, router]);
+  }, [keyInput, privacyAck, router]);
 
   const handleRemove = useCallback(async () => {
     await removeGeminiApiKey();
@@ -137,6 +151,8 @@ function ConnectGeminiContent() {
               : 'Manual expense tracking, budgets, and offline insights always work with no key. Connect your free Gemini key to unlock Luma AI.'}
           </Text>
         </Card>
+
+        <GeminiPrivacyNoticeCard />
 
         <GeminiSetupSteps />
 

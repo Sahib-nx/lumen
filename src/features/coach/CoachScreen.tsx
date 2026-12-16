@@ -20,6 +20,7 @@ import {
   PressableScale,
 } from '@/components';
 import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
+import { GeminiPrivacyNoticeCard } from '@/features/ai-setup/GeminiPrivacyNoticeCard';
 import { useBudgets } from '@/features/budgets/api';
 import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
@@ -40,6 +41,7 @@ function CoachScreenContent() {
   const router = useRouter();
   const { isTablet } = useBreakpoint();
   const hasKey = useGeminiKeyStore((state) => state.hasKey);
+  const privacyAck = useGeminiKeyStore((state) => state.privacyAck);
   const currentMonth = useMemo(() => getMonthKey(), []);
   const { profile } = useProfile();
   const { categories } = useCategories();
@@ -137,7 +139,11 @@ function CoachScreenContent() {
           data={messages}
           keyExtractor={keyExtractor}
           ListHeaderComponent={
-            hasKey ? (
+            hasKey && !privacyAck ? (
+              <View style={styles.heroCard}>
+                <GeminiPrivacyNoticeCard title="Before using Luma Coach" />
+              </View>
+            ) : hasKey ? (
               <Card style={styles.heroCard} variant="ai">
                 <View style={styles.heroHeader}>
                   <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]}>
@@ -172,10 +178,16 @@ function CoachScreenContent() {
         <View style={[styles.inputBar, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <TextInput
             accessibilityLabel="Ask Lumen Coach"
-            editable={!sending && hasKey}
+            editable={!sending && hasKey && privacyAck}
             onChangeText={setDraft}
             onSubmitEditing={() => void askCoach(draft)}
-            placeholder={hasKey ? 'Ask anything about your spending…' : 'Connect Gemini key above to chat…'}
+            placeholder={
+              !hasKey
+                ? 'Connect Gemini key above to chat…'
+                : !privacyAck
+                  ? 'Confirm privacy notice above to chat…'
+                  : 'Ask anything about your spending…'
+            }
             placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
             style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
@@ -183,9 +195,14 @@ function CoachScreenContent() {
           />
           <PressableScale
             accessibilityLabel="Send question to coach"
-            disabled={!hasKey || sending || draft.trim().length === 0}
+            disabled={!hasKey || !privacyAck || sending || draft.trim().length === 0}
             onPress={() => void askCoach(draft)}
-            style={[styles.sendTouch, !hasKey || sending || draft.trim().length === 0 ? styles.sendDisabled : undefined]}
+            style={[
+              styles.sendTouch,
+              !hasKey || !privacyAck || sending || draft.trim().length === 0
+                ? styles.sendDisabled
+                : undefined,
+            ]}
           >
             <View style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
               <ArrowUp size={18} color={theme.colors.onPrimary} strokeWidth={2.2} />

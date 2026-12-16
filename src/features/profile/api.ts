@@ -4,14 +4,75 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
+  Timestamp,
   writeBatch,
-  type Timestamp,
 } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
+import { appStorage } from '@/lib/storage';
 import { getMonthKey } from '@/lib/utils/date';
-import type { CurrencyCode, UserProfile } from '@/types/finance';
+import type { AccountBalances, CurrencyCode, UserProfile } from '@/types/finance';
+
+const BALANCES_PROMPT_DISMISSED_PREFIX = 'lumen.balances.prompt_dismissed.v1.';
+
+let activeBalancesMeta: { uid: string | null; balancesSetAt: Timestamp | null } = {
+  uid: null,
+  balancesSetAt: null,
+};
+
+export function getActiveBalancesSetAt(uid?: string | null): Timestamp | null {
+  const resolvedUid = uid ?? useAuthStore.getState().user?.uid ?? null;
+  if (!resolvedUid || activeBalancesMeta.uid !== resolvedUid) {
+    return null;
+  }
+  return activeBalancesMeta.balancesSetAt;
+}
+
+export function clearActiveBalancesCache(): void {
+  activeBalancesMeta = { uid: null, balancesSetAt: null };
+}
+
+export function isBalancePromptDismissed(uid: string): boolean {
+  return appStorage.getBoolean(`${BALANCES_PROMPT_DISMISSED_PREFIX}${uid}`) === true;
+}
+
+export function dismissBalancePrompt(uid: string): void {
+  appStorage.setBoolean(`${BALANCES_PROMPT_DISMISSED_PREFIX}${uid}`, true);
+}
+
+export function clearBalancePromptDismissed(uid: string): void {
+  appStorage.remove(`${BALANCES_PROMPT_DISMISSED_PREFIX}${uid}`);
+}
+
+function parseTimestampField(value: unknown): Timestamp | null {
+  if (!value) {
+    return null;
+  }
+  if (typeof (value as Timestamp).toDate === 'function') {
+    return value as Timestamp;
+  }
+  if (typeof Timestamp === 'function' && value instanceof Timestamp) {
+    return value;
+  }
+  return null;
+}
+
+function parseBalancesField(value: unknown): AccountBalances | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const raw = value as Partial<AccountBalances>;
+  const hasBank = typeof raw.bank === 'number' && Number.isFinite(raw.bank);
+  const hasCash = typeof raw.cash === 'number' && Number.isFinite(raw.cash);
+  if (!hasBank && !hasCash) {
+    return undefined;
+  }
+  return {
+    bank: hasBank ? Math.round(raw.bank!) : 0,
+    cash: hasCash ? Math.round(raw.cash!) : 0,
+  };
+}
 
 export interface UseProfileResult {
   profile: UserProfile | null;
@@ -41,18 +102,23 @@ export function useProfile(): UseProfileResult {
         setHasPendingWrites(snapshot.metadata.hasPendingWrites);
         if (snapshot.exists()) {
           const data = snapshot.data() as Partial<UserProfile>;
+          const balancesSetAt = parseTimestampField(data.balancesSetAt);
           const nextProfile: UserProfile = {
             name: typeof data.name === 'string' ? data.name : 'Friend',
             currency: (data.currency as CurrencyCode | undefined) ?? 'INR',
             monthlyIncome: typeof data.monthlyIncome === 'number' ? data.monthlyIncome : 0,
             onboardingDone: data.onboardingDone === true,
             createdAt: (data.createdAt as Timestamp | null | undefined) ?? null,
+            balances: parseBalancesField(data.balances),
+            balancesSetAt,
           };
+          activeBalancesMeta = { uid, balancesSetAt };
           setProfile(nextProfile);
           if (nextProfile.onboardingDone) {
             useAuthStore.getState().setOnboardingDone(uid, true);
           }
         } else {
+          activeBalancesMeta = { uid, balancesSetAt: null };
           setProfile(null);
         }
         setLoading(false);
@@ -134,4 +200,36 @@ export async function updateUserCurrency(currency: CurrencyCode): Promise<void> 
   }
   const userRef = doc(firestore, 'users', uid);
   void setDoc(userRef, { currency }, { merge: true }).catch(() => undefined);
+}
+
+/**
+ * Persists Bank & Cash balances (integer paise) on users/{uid}, setting balancesSetAt
+ * on first configuration with client Timestamp.now() so offline writes track immediately.
+ */
+export function saveUserBalances(
+  bankMinor: number,
+  cashMinor: number,
+  existingSetAt?: Timestamp | null
+): void {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    throw new Error('You must be signed in to save balances.');
+  }
+
+  const resolvedSetAt = existingSetAt ?? getActiveBalancesSetAt(uid) ?? Timestamp.now();
+  activeBalancesMeta = { uid, balancesSetAt: resolvedSetAt };
+
+  const userRef = doc(firestore, 'users', uid);
+  void setDoc(
+    userRef,
+    {
+      balances: {
+        bank: Math.round(bankMinor),
+        cash: Math.round(cashMinor),
+      },
+      balancesSetAt: resolvedSetAt,
+    },
+    { merge: true }
+  ).catch(() => undefined);
 }

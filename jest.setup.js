@@ -162,3 +162,20 @@ jest.mock('expo-intent-launcher', () => ({
   ActivityAction: { SECURITY_SETTINGS: 'android.settings.SECURITY_SETTINGS' },
   startActivityAsync: jest.fn(async () => ({ resultCode: -1 })),
 }));
+
+jest.mock('expo-share-intent', () => {
+  const React = require('react');
+  const defaultCtx = {
+    isReady: true,
+    hasShareIntent: false,
+    shareIntent: { files: null, text: null, webUrl: null, type: null },
+    resetShareIntent: jest.fn(),
+    error: null,
+  };
+  return {
+    ShareIntentProvider: ({ children }) => children,
+    useShareIntent: jest.fn(() => defaultCtx),
+    useShareIntentContext: jest.fn(() => defaultCtx),
+    getShareExtensionKey: jest.fn(() => 'lumenShareKey'),
+  };
+});

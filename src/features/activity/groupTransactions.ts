@@ -69,7 +69,7 @@ export function buildActivityFeed(
 
     if (tx.type === 'income') {
       currentHeader.totalIncomeMinor += tx.amount;
-    } else {
+    } else if (tx.type === 'expense') {
       currentHeader.totalExpenseMinor += tx.amount;
     }
 

@@ -8,7 +8,7 @@ import {
   type AiExtractedExpense,
 } from '@/lib/ai';
 import { getDayKey } from '@/lib/utils/date';
-import type { Category } from '@/types/finance';
+import type { AccountType, Category } from '@/types/finance';
 
 function parseIsoDateParts(dateIso: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
@@ -38,8 +38,39 @@ export function formatAiRelativeDate(dateIso: string, now: Date = new Date()): s
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+function extractSingleAmountMajor(rawText: string): number | null {
+  const amountMatch = /(?<![\d.])(\d+(?:[.,]\d{1,2})?)\s*(k)?\b/i.exec(rawText);
+  if (!amountMatch) {
+    return null;
+  }
+  const rawNum = Number((amountMatch[1] ?? '').replace(/,/g, ''));
+  if (!Number.isFinite(rawNum) || rawNum <= 0) {
+    return null;
+  }
+  const multiplier = amountMatch[2] ? 1000 : 1;
+  return Math.round(rawNum * multiplier * 100) / 100;
+}
+
+function resolveRelativeDateIso(rawText: string, now: Date): string {
+  const isYesterday = /\b(yesterday|kal)\b/i.test(rawText);
+  const targetDate = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - (isYesterday ? 1 : 0)
+  );
+  return getDayKey(targetDate);
+}
+
+function inferAccountFromText(rawText: string): AccountType {
+  return /\b(cash|nakad)\b/i.test(rawText) ? 'cash' : 'bank';
+}
+
+function isWithdrawalPhrase(rawText: string): boolean {
+  return /\b(withdrew|withdraw|withdrawal|atm)\b/i.test(rawText);
+}
+
 /**
- * Attempts a zero-AI deterministic parse when a single expense references a known learned merchant.
+ * Attempts a zero-AI deterministic parse for withdrawals or a single expense referencing a known learned merchant.
  */
 export function tryParseLocalLearnedExpense(
   rawText: string,
@@ -57,40 +88,43 @@ export function tryParseLocalLearnedExpense(
     return null;
   }
 
+  const amountMajor = extractSingleAmountMajor(trimmed);
+  if (amountMajor === null) {
+    return null;
+  }
+
+  const dateIso = resolveRelativeDateIso(trimmed, now);
+
+  if (isWithdrawalPhrase(trimmed)) {
+    return {
+      amountMajor,
+      type: 'transfer',
+      account: 'bank',
+      categoryId: 'transfer',
+      merchant: 'Bank → Cash',
+      dateIso,
+      note: trimmed,
+      confidence: 0.96,
+      learnedFromMemory: true,
+    };
+  }
+
   const matched = matchKnownMerchantInText(trimmed, categories, merchantMap);
   if (!matched) {
     return null;
   }
 
-  const amountMatch = /(?<![\d.])(\d+(?:[.,]\d{1,2})?)\s*(k)?\b/i.exec(trimmed);
-  if (!amountMatch) {
-    return null;
-  }
-
-  const rawNum = Number((amountMatch[1] ?? '').replace(/,/g, ''));
-  if (!Number.isFinite(rawNum) || rawNum <= 0) {
-    return null;
-  }
-  const multiplier = amountMatch[2] ? 1000 : 1;
-  const amountMajor = Math.round(rawNum * multiplier * 100) / 100;
-
   const isIncome =
     matched.categoryId === 'income' ||
     /\b(salary|got|received|credited|refund|cashback|mila|aaya)\b/i.test(trimmed);
 
-  const isYesterday = /\b(yesterday|kal)\b/i.test(trimmed);
-  const targetDate = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - (isYesterday ? 1 : 0)
-  );
-
   return {
     amountMajor,
     type: isIncome ? 'income' : 'expense',
+    account: inferAccountFromText(trimmed),
     categoryId: matched.categoryId,
     merchant: matched.merchant,
-    dateIso: getDayKey(targetDate),
+    dateIso,
     note: trimmed,
     confidence: 0.96,
     learnedFromMemory: true,
@@ -104,9 +138,12 @@ function buildMagicLogSystemPrompt(categories: readonly Category[], todayIso: st
     `Today local date is ${todayIso}. Resolve relative words ("today", "aaj", "yesterday", "kal") accurately.`,
     'Split multi-expense inputs into separate items in the items array.',
     'Expand shorthand like "50k" -> 50000, "2.5k" -> 2500.',
-    'Use ONLY one of these categoryId values:',
+    'Use ONLY one of these categoryId values (or "transfer" for transfers):',
     categoryList,
     'If the input clearly indicates incoming money (salary, refund, cashback, received, got, mila), set type="income" and categoryId="income" if available.',
+    'If the input indicates withdrawing money (e.g. "withdrew", "ATM withdrawal", "moved to cash"), set type="transfer", account="bank" (meaning Bank -> Cash), categoryId="transfer", and merchant="Bank → Cash".',
+    'If the input indicates depositing cash to bank, set type="transfer", account="cash" (meaning Cash -> Bank), categoryId="transfer", and merchant="Cash → Bank".',
+    'For expense or income items, set account="cash" when "cash" is mentioned; otherwise default account="bank" (UPI, GPay, PhonePe, Paytm, card, bank count as "bank").',
     'Keep merchant short and clean (e.g. "Biryani", "Blue Tokai", "Uber"). Put brief context in note.',
   ].join('\n');
 }
@@ -131,7 +168,7 @@ export async function parseMagicLog(
 
   const todayIso = getDayKey(now);
   const categorySignature = categories.map((c) => c.id).join(',');
-  const cacheKey = `magic_${hashAiInput(`${todayIso}|${categorySignature}|${trimmed.toLowerCase()}`)}`;
+  const cacheKey = `magic_v2_${hashAiInput(`${todayIso}|${categorySignature}|${trimmed.toLowerCase()}`)}`;
 
   const result = await generateStructuredJson({
     cacheKey,
@@ -146,6 +183,19 @@ export async function parseMagicLog(
 
   const resolved: AiExtractedExpense[] = [];
   for (const item of result.items) {
+    if (item.type === 'transfer') {
+      const account: AccountType = item.account === 'cash' ? 'cash' : 'bank';
+      resolved.push({
+        ...item,
+        account,
+        categoryId: 'transfer',
+        merchant:
+          item.merchant.trim() || (account === 'cash' ? 'Cash → Bank' : 'Bank → Cash'),
+        learnedFromMemory: false,
+      });
+      continue;
+    }
+
     const learnedCategoryId = await lookupMerchantCategory(item.merchant, categories);
     const safeCategoryId = learnedCategoryId
       ? learnedCategoryId
@@ -155,6 +205,7 @@ export async function parseMagicLog(
 
     resolved.push({
       ...item,
+      account: item.account ?? inferAccountFromText(trimmed),
       categoryId: safeCategoryId,
       learnedFromMemory: Boolean(learnedCategoryId),
     });

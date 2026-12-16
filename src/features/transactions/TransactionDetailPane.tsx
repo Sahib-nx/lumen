@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Calendar, ChevronLeft, ChevronRight, Receipt, Trash2 } from 'lucide-react-native';
+import { Calendar, ChevronLeft, ChevronRight, Landmark, Receipt, Trash2, Wallet } from 'lucide-react-native';
 
 import {
   AppButton,
@@ -20,7 +20,13 @@ import {
 import { showToast } from '@/lib/toastStore';
 import { fromMinorUnits, toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
-import type { Category, CurrencyMeta, ExpenseTransaction, TransactionType } from '@/types/finance';
+import type {
+  AccountType,
+  Category,
+  CurrencyMeta,
+  ExpenseTransaction,
+  TransactionType,
+} from '@/types/finance';
 
 export interface TransactionDetailPaneProps {
   transaction: ExpenseTransaction | null;
@@ -42,6 +48,9 @@ function TransactionDetailEditor({
     String(fromMinorUnits(transaction.amount, currency.minorMultiplier))
   );
   const [type, setType] = useState<TransactionType>(transaction.type);
+  const [account, setAccount] = useState<AccountType>(
+    transaction.account === 'cash' ? 'cash' : 'bank'
+  );
   const [categoryId, setCategoryId] = useState(transaction.categoryId);
   const [merchant, setMerchant] = useState(transaction.merchant);
   const [note, setNote] = useState(transaction.note);
@@ -71,12 +80,20 @@ function TransactionDetailEditor({
     updateTransaction(transaction, {
       amount: minor,
       type,
-      categoryId,
-      merchant,
+      account,
+      categoryId: type === 'transfer' ? 'transfer' : categoryId,
+      merchant:
+        merchant.trim().length > 0
+          ? merchant
+          : type === 'transfer'
+            ? account === 'bank'
+              ? 'Bank → Cash'
+              : 'Cash → Bank'
+            : merchant,
       note,
       date: txDate,
       source: transaction.source,
-      mood,
+      mood: type === 'expense' ? mood : undefined,
     });
     setSaveState('success');
     showToast({ message: 'Transaction updated', variant: 'success' });
@@ -84,7 +101,7 @@ function TransactionDetailEditor({
       setSaveState('idle');
       onSaved?.();
     }, 500);
-  }, [amountText, categoryId, currency.minorMultiplier, merchant, mood, note, onSaved, transaction, txDate, type]);
+  }, [account, amountText, categoryId, currency.minorMultiplier, merchant, mood, note, onSaved, transaction, txDate, type]);
 
   const handleDelete = useCallback(() => {
     deleteTransaction(transaction);
@@ -103,11 +120,13 @@ function TransactionDetailEditor({
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
         <View style={[styles.iconBox, { backgroundColor: theme.colors.surfaceSecondary }]}>
-          <Text style={styles.emoji}>{activeCategory?.emoji ?? '✨'}</Text>
+          <Text style={styles.emoji}>{type === 'transfer' ? '🔁' : (activeCategory?.emoji ?? '✨')}</Text>
         </View>
         <View style={styles.headerMeta}>
           <Text style={[styles.headerTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.displayBold }]}>
-            {merchant || activeCategory?.name || 'Transaction'}
+            {type === 'transfer'
+              ? merchant || (account === 'bank' ? 'Bank → Cash' : 'Cash → Bank')
+              : merchant || activeCategory?.name || 'Transaction'}
           </Text>
           <Text style={[styles.headerSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
             Source: {transaction.source}
@@ -119,6 +138,7 @@ function TransactionDetailEditor({
       <View style={styles.typeRow}>
         <Chip label="Expense" onPress={() => setType('expense')} selected={type === 'expense'} />
         <Chip label="Income" onPress={() => setType('income')} selected={type === 'income'} />
+        <Chip label="Move money" onPress={() => setType('transfer')} selected={type === 'transfer'} />
         <View style={styles.dateStepper}>
           <PressableScale accessibilityLabel="Previous day" haptic="selection" onPress={() => shiftDay(-1)} style={styles.dateBtn}>
             <ChevronLeft size={16} color={theme.colors.textSecondary} strokeWidth={1.75} />
@@ -133,28 +153,63 @@ function TransactionDetailEditor({
         </View>
       </View>
 
+      <View style={styles.accountSection}>
+        <Text style={[styles.accountLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
+          {type === 'transfer' ? 'Direction' : type === 'income' ? 'Received in' : 'Paid from'}
+        </Text>
+        <View style={styles.typeRow}>
+          {type === 'transfer' ? (
+            <>
+              <Chip label="Bank → Cash" onPress={() => setAccount('bank')} selected={account === 'bank'} />
+              <Chip label="Cash → Bank" onPress={() => setAccount('cash')} selected={account === 'cash'} />
+            </>
+          ) : (
+            <>
+              <Chip
+                icon={<Landmark size={14} color={account === 'bank' ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />}
+                label="Bank"
+                onPress={() => setAccount('bank')}
+                selected={account === 'bank'}
+              />
+              <Chip
+                icon={<Wallet size={14} color={account === 'cash' ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />}
+                label="Cash"
+                onPress={() => setAccount('cash')}
+                selected={account === 'cash'}
+              />
+            </>
+          )}
+        </View>
+      </View>
+
       <TextField
         keyboardType="numeric"
         label={`Amount (${currency.symbol})`}
         onChangeText={setAmountText}
         value={amountText}
       />
-      <TextField label="Merchant" onChangeText={setMerchant} value={merchant} />
+      <TextField
+        label={type === 'transfer' ? 'Label' : 'Merchant'}
+        onChangeText={setMerchant}
+        value={merchant}
+      />
       <TextField label="Note" onChangeText={setNote} value={note} />
 
       {type === 'expense' ? <MoodSelector onChange={setMood} value={mood} /> : null}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
-        {categories.map((cat) => (
-          <Chip
-            key={cat.id}
-            emoji={cat.emoji}
-            label={cat.name}
-            onPress={() => setCategoryId(cat.id)}
-            selected={categoryId === cat.id}
-          />
-        ))}
-      </ScrollView>
+      {type !== 'transfer' ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
+          {categories.map((cat) => (
+            <Chip
+              key={cat.id}
+              emoji={cat.emoji}
+              label={cat.name}
+              onPress={() => setCategoryId(cat.id)}
+              selected={categoryId === cat.id}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
 
       <View style={styles.actions}>
         <AppButton
@@ -203,6 +258,8 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, letterSpacing: -0.3 },
   headerSub: { fontSize: 12 },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  accountSection: { gap: 6 },
+  accountLabel: { fontSize: 12 },
   dateStepper: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 },
   dateBtn: { minHeight: 48, minWidth: 36, alignItems: 'center', justifyContent: 'center' },
   dateText: { fontSize: 13 },

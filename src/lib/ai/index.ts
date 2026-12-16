@@ -20,10 +20,14 @@ export {
   setSelectedGeminiModel,
 } from './config';
 export {
+  acknowledgeGeminiPrivacy,
+  GEMINI_API_TERMS_URL,
+  GEMINI_PRIVACY_NOTICE_TEXT,
   getGeminiApiKey,
   hydrateGeminiKeyStatus,
   maskGeminiApiKey,
   removeGeminiApiKey,
+  resetGeminiPrivacyAck,
   saveGeminiApiKey,
   useGeminiKeyStore,
 } from './keyStore';
@@ -38,8 +42,10 @@ export { flushAiOfflineQueue, useAiQueueStore } from './offlineQueue';
 export {
   AiExtractedExpenseSchema,
   buildMagicLogGeminiSchema,
+  buildPaymentScreenshotGeminiSchema,
   buildReceiptGeminiSchema,
   MagicLogOutputSchema,
+  PaymentScreenshotOutputSchema,
   ReceiptLineItemSchema,
   ReceiptScanOutputSchema,
   type GeminiSchemaNode,
@@ -50,6 +56,9 @@ export {
   type AiExtractedExpense,
   type GeminiRestPart,
   type MagicLogOutput,
+  type PaymentScreenshotDirection,
+  type PaymentScreenshotOutput,
+  type PaymentScreenshotStatus,
   type QueuedAiLogEntry,
   type ReceiptLineItem,
   type ReceiptScanOutput,

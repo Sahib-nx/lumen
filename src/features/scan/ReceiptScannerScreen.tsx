@@ -14,6 +14,7 @@ import {
   PressableScale,
 } from '@/components';
 import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
+import { GeminiPrivacyNoticeCard } from '@/features/ai-setup/GeminiPrivacyNoticeCard';
 import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -39,6 +40,7 @@ function ReceiptScannerContent() {
   const { categories } = useCategories();
   const { profile } = useProfile();
   const hasKey = useGeminiKeyStore((state) => state.hasKey);
+  const privacyAck = useGeminiKeyStore((state) => state.privacyAck);
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
 
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -152,6 +154,8 @@ function ReceiptScannerContent() {
             featureName="Receipt Scanning"
             onConnectPress={() => router.push('/connect-gemini')}
           />
+        ) : !privacyAck ? (
+          <GeminiPrivacyNoticeCard title="Before scanning receipts" />
         ) : (
           <View style={[styles.layout, isTablet ? styles.tabletLayout : undefined]}>
           <ScanCapturePane

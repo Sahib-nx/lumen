@@ -11,10 +11,17 @@ import {
 
 import { setCachedOnboardingDone, useAuthStore } from '@/features/auth/authStore';
 import { useStreakStore } from '@/features/home/streak';
+import { clearTrackedItemsCache } from '@/features/items/api';
+import { clearActiveBalancesCache, clearBalancePromptDismissed } from '@/features/profile/api';
 import { useAppLockStore } from '@/features/security/appLock';
-import { removeGeminiApiKey } from '@/lib/ai';
+import { deleteTempSharedFile, usePendingShareStore } from '@/features/share/shareStore';
+import { removeGeminiApiKey, resetGeminiPrivacyAck } from '@/lib/ai';
 import { requireFirebaseServices } from '@/lib/firebase';
-import { disableDailyPulse } from '@/lib/notifications/dailyPulse';
+import {
+  clearAllRecurringBillReminders,
+  clearAllSeasonEventReminders,
+  disableDailyPulse,
+} from '@/lib/notifications/dailyPulse';
 import { appStorage } from '@/lib/storage';
 
 const USER_SUBCOLLECTIONS = [
@@ -24,6 +31,10 @@ const USER_SUBCOLLECTIONS = [
   'categories',
   'summaries',
   'merchantMemory',
+  'recurring',
+  'events',
+  'debts',
+  'items',
 ] as const;
 
 const BATCH_CHUNK = 250;
@@ -64,11 +75,20 @@ export async function deleteAllUserDataAndAccount(): Promise<void> {
   await deleteDoc(doc(firestore, 'users', uid)).catch(() => undefined);
 
   await disableDailyPulse().catch(() => undefined);
+  await clearAllRecurringBillReminders().catch(() => undefined);
+  await clearAllSeasonEventReminders().catch(() => undefined);
   await cancelAllScheduledNotificationsAsync().catch(() => undefined);
   await removeGeminiApiKey().catch(() => undefined);
+  resetGeminiPrivacyAck();
   useStreakStore.getState().resetStreak();
   useAppLockStore.getState().setEnabled(false);
   setCachedOnboardingDone(uid, false);
+  clearActiveBalancesCache();
+  clearBalancePromptDismissed(uid);
+  clearTrackedItemsCache(uid);
+  deleteTempSharedFile(usePendingShareStore.getState().pendingImage?.uri);
+  usePendingShareStore.getState().clearPendingImage();
+  usePendingShareStore.getState().clearShareQueue();
   appStorage.remove('lumen.notifications.sub_reminders.v1');
   appStorage.remove('lumen.theme.mode');
 

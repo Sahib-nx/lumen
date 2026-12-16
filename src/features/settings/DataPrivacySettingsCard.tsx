@@ -47,7 +47,7 @@ export function DataPrivacySettingsCard() {
   const handleExportPdf = async () => {
     setPdfState('loading');
     try {
-      const count = await exportAndSharePdf(categories, currency, userName);
+      const count = await exportAndSharePdf(categories, currency, userName, profile?.balances);
       setPdfState('success');
       showToast({ message: `Generated PDF statement (${count} entries)`, variant: 'success' });
     } catch (error: unknown) {

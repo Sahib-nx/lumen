@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { AlertTriangle } from 'lucide-react-native';
 
 import { AnimatedNumber, Skeleton } from '@/components';
 import { formatCurrencyAmount, fromMinorUnits } from '@/lib/utils/date';
@@ -14,6 +15,9 @@ export interface HomeHeroCardProps {
   incomeMinor: number;
   budgetMinor: number;
   progress: number;
+  unpaidBillsMinor?: number;
+  billsExceedRemaining?: boolean;
+  shortfallMinor?: number;
 }
 
 export function HomeHeroCard({
@@ -25,6 +29,9 @@ export function HomeHeroCard({
   incomeMinor,
   budgetMinor,
   progress,
+  unpaidBillsMinor = 0,
+  billsExceedRemaining = false,
+  shortfallMinor = 0,
 }: HomeHeroCardProps) {
   const { theme } = useTheme();
   const rawRemainingMinor = budgetMinor - spentMinor;
@@ -33,6 +40,8 @@ export function HomeHeroCard({
     fromMinorUnits(Math.abs(rawRemainingMinor), currency.minorMultiplier)
   );
   const clampedRatio = Math.max(0, Math.min(1, progress));
+  const fmt = (minor: number) =>
+    formatCurrencyAmount(minor, currency.symbol, currency.minorMultiplier);
 
   return (
     <View
@@ -126,8 +135,30 @@ export function HomeHeroCard({
                 ? `Budget exceeded with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} remaining`
                 : `${currency.symbol}${safeDailyMajor.toLocaleString('en-IN')}/day safe for ${daysLeft} ${
                     daysLeft === 1 ? 'day' : 'days'
-                  }`}
+                  }${unpaidBillsMinor > 0 && !billsExceedRemaining ? ` · after ${fmt(unpaidBillsMinor)} bills` : ''}`}
           </Text>
+
+          {billsExceedRemaining ? (
+            <View
+              style={[
+                styles.billsWarnBox,
+                {
+                  backgroundColor: theme.colors.coralSoft,
+                  borderColor: theme.colors.coral,
+                },
+              ]}
+            >
+              <AlertTriangle size={15} color={theme.colors.coral} strokeWidth={1.85} />
+              <Text
+                style={[
+                  styles.billsWarnText,
+                  { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiSemiBold },
+                ]}
+              >
+                Unpaid bills ({fmt(unpaidBillsMinor)}) exceed what&apos;s left by {fmt(shortfallMinor)}
+              </Text>
+            </View>
+          ) : null}
 
           {budgetMinor > 0 ? (
             <View style={[styles.track, { backgroundColor: theme.colors.surfaceSecondary }]}>
@@ -185,6 +216,16 @@ const styles = StyleSheet.create({
   pctBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pctText: { fontSize: 11, fontVariant: ['tabular-nums'] },
   subline: { fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
+  billsWarnBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  billsWarnText: { fontSize: 12, flex: 1, lineHeight: 17 },
   track: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 2 },
   fill: { height: '100%', borderRadius: 999 },
   metricsRow: { flexDirection: 'row', paddingTop: 14, marginTop: 4, borderTopWidth: 1, gap: 12 },

@@ -1,3 +1,5 @@
+import type { AccountType, TransactionType } from '@/types/finance';
+
 export type AiErrorKind =
   | 'missing_key'
   | 'invalid_key'
@@ -24,7 +26,8 @@ export type GeminiRestPart =
 
 export interface AiExtractedExpense {
   amountMajor: number;
-  type: 'expense' | 'income';
+  type: TransactionType;
+  account?: AccountType;
   categoryId: string;
   merchant: string;
   dateIso: string;
@@ -39,6 +42,10 @@ export interface MagicLogOutput {
 
 export interface ReceiptLineItem {
   name: string;
+  normalizedName?: string;
+  quantity?: number;
+  unit?: string;
+  isDiscountOrTax?: boolean;
   amountMajor: number;
 }
 
@@ -50,6 +57,22 @@ export interface ReceiptScanOutput {
   lineItems: ReceiptLineItem[];
   suggestedCategoryId: string;
   note: string;
+  confidence: number;
+  learnedFromMemory?: boolean;
+}
+
+export type PaymentScreenshotStatus = 'success' | 'failed' | 'pending' | 'unknown';
+export type PaymentScreenshotDirection = 'paid' | 'received' | 'unknown';
+
+export interface PaymentScreenshotOutput {
+  isPayment: boolean;
+  status: PaymentScreenshotStatus;
+  direction: PaymentScreenshotDirection;
+  amount: number;
+  payee: string;
+  date: string;
+  upiRef: string;
+  category: string;
   confidence: number;
   learnedFromMemory?: boolean;
 }

@@ -112,10 +112,18 @@ export function ActivityFilterSheet({
             TYPE
           </Text>
           <View style={styles.chipsWrap}>
-            {(['all', 'expense', 'income'] as const).map((t) => (
+            {(['all', 'expense', 'income', 'transfer'] as const).map((t) => (
               <Chip
                 key={t}
-                label={t === 'all' ? 'All' : t === 'expense' ? 'Expenses' : 'Income'}
+                label={
+                  t === 'all'
+                    ? 'All'
+                    : t === 'expense'
+                      ? 'Expenses'
+                      : t === 'income'
+                        ? 'Income'
+                        : 'Move money'
+                }
                 onPress={() => onChangeFilters({ ...filters, type: t })}
                 selected={filters.type === t}
               />

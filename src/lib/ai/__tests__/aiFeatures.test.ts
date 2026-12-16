@@ -159,7 +159,19 @@ describe('Phase 4.1 BYOK Gemini, quota, keyStore, memory, offline queue, and coa
     const fixedNow = new Date(2026, 11, 16, 12, 0, 0);
     const localParsed = tryParseLocalLearnedExpense('Paid 180 at Blue Tokai yesterday', SAMPLE_CATEGORIES, memory, fixedNow);
     expect(localParsed?.categoryId).toBe('food');
+    expect(localParsed?.account).toBe('bank');
     expect(localParsed?.learnedFromMemory).toBe(true);
+
+    const cashParsed = tryParseLocalLearnedExpense('Paid 180 at Blue Tokai cash', SAMPLE_CATEGORIES, memory, fixedNow);
+    expect(cashParsed?.account).toBe('cash');
+
+    const withdrewParsed = tryParseLocalLearnedExpense('withdrew 2000', SAMPLE_CATEGORIES, memory, fixedNow);
+    expect(withdrewParsed).toMatchObject({
+      amountMajor: 2000,
+      type: 'transfer',
+      account: 'bank',
+      categoryId: 'transfer',
+    });
 
     const entry = useAiQueueStore.getState().enqueue('chai 40', 'text');
     const processed = await flushAiOfflineQueue(SAMPLE_CATEGORIES, async () => [

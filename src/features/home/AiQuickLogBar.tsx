@@ -6,10 +6,11 @@ import { ArrowUp, Camera, Mic, Sparkles } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
 import { MagicLogPreviewSheet } from '@/features/ai-log/MagicLogPreviewSheet';
-import { parseMagicLog } from '@/features/ai-log/magicLogApi';
+import { parseMagicLog, tryParseLocalLearnedExpense } from '@/features/ai-log/magicLogApi';
 import { useVoiceLog } from '@/features/ai-log/useVoiceLog';
 import { VoiceWaveform } from '@/features/ai-log/VoiceWaveform';
 import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
+import { GeminiPrivacyNoticeCard } from '@/features/ai-setup/GeminiPrivacyNoticeCard';
 import {
   AiServiceError,
   flushAiOfflineQueue,
@@ -38,6 +39,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
   const netInfo = useNetInfo();
   const hasKey = useGeminiKeyStore((state) => state.hasKey);
   const keyInitialized = useGeminiKeyStore((state) => state.initialized);
+  const privacyAck = useGeminiKeyStore((state) => state.privacyAck);
   const [inputText, setInputText] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorBanner, setErrorBanner] = useState<{ message: string; lastText: string } | null>(null);
@@ -67,6 +69,17 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
       if (!trimmed || busy) return;
       if (categories.length === 0) {
         showToast({ message: 'Still loading categories — try in a moment.', variant: 'info' });
+        return;
+      }
+
+      const localShortcut = tryParseLocalLearnedExpense(trimmed, categories);
+      if (localShortcut) {
+        void hapticSuccess();
+        setInputText('');
+        setActiveQueueId(null);
+        setPreviewSource(source);
+        setPreviewItems([localShortcut]);
+        setPreviewOpen(true);
         return;
       }
 
@@ -129,6 +142,10 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         onConnectPress={() => router.push('/connect-gemini')}
       />
     );
+  }
+
+  if (keyInitialized && hasKey && !privacyAck) {
+    return <GeminiPrivacyNoticeCard title="Before using Gemini AI" />;
   }
 
   return (
