@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/Sahib-nx/lumen/compare/v1.2.0...v1.3.0) (2026-12-16)
+
+### Features
+
+* core expense tracking and AI logging, receipt scanning and coach ([0646514](https://github.com/Sahib-nx/lumen/commit/064651490b802718f3c33ed97ab70d13658e024b))
+
 ## [1.2.0](https://github.com/Sahib-nx/lumen/compare/v1.1.1...v1.2.0) (2026-12-16)
 
 ### Features
