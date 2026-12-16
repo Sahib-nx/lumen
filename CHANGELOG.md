@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/Sahib-nx/lumen/compare/v1.4.0...v1.5.0) (2026-12-16)
+
+### Features
+
+* add AI logging, receipt scanning, coach insights and app updates ([e588e64](https://github.com/Sahib-nx/lumen/commit/e588e6428c0e1e80501d429c825aafd949c8990e))
+
 ## [1.4.0](https://github.com/Sahib-nx/lumen/compare/v1.3.0...v1.4.0) (2026-12-16)
 
 ### Features
