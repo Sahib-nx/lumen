@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useRouter } from 'expo-router';
@@ -6,11 +6,21 @@ import { ArrowUp, Camera, Mic, Sparkles, Square } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
 import { MagicLogPreviewSheet } from '@/features/ai-log/MagicLogPreviewSheet';
-import { parseMagicLog, tryParseLocalLearnedExpense } from '@/features/ai-log/magicLogApi';
+import {
+  isLikelyEditOrDeleteCommand,
+  parseMagicLog,
+  parseNaturalAiCommand,
+  tryParseLocalLearnedExpense,
+} from '@/features/ai-log/magicLogApi';
 import { useVoiceLog } from '@/features/ai-log/useVoiceLog';
 import { VoiceWaveform } from '@/features/ai-log/VoiceWaveform';
 import { ConnectGeminiPrompt } from '@/features/ai-setup/ConnectGeminiPrompt';
 import { GeminiPrivacyNoticeCard } from '@/features/ai-setup/GeminiPrivacyNoticeCard';
+import {
+  commitExtractedTransactions,
+  executeAiDeleteCommand,
+  executeAiEditCommand,
+} from '@/features/transactions/api';
 import {
   AiServiceError,
   flushAiOfflineQueue,
@@ -23,17 +33,26 @@ import {
 import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
-import type { Category, CurrencyMeta } from '@/types/finance';
+import type { Category, CurrencyMeta, ExpenseTransaction } from '@/types/finance';
 
 import { AiBarStatusBanner } from './AiBarStatusBanner';
 
 export interface AiQuickLogBarProps {
   categories: Category[];
   currency: CurrencyMeta;
+  recentTransactions?: readonly ExpenseTransaction[];
   onPressScan: () => void;
 }
 
-export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogBarProps) {
+const VOICE_AUTO_SAVE_CONFIDENCE = 0.8;
+const DUPLICATE_SUBMIT_WINDOW_MS = 4_000;
+
+export function AiQuickLogBar({
+  categories,
+  currency,
+  recentTransactions = [],
+  onPressScan,
+}: AiQuickLogBarProps) {
   const { theme } = useTheme();
   const router = useRouter();
   const netInfo = useNetInfo();
@@ -42,12 +61,23 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
   const privacyAck = useGeminiKeyStore((state) => state.privacyAck);
   const [inputText, setInputText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [errorBanner, setErrorBanner] = useState<{ message: string; lastText: string } | null>(null);
+  const [errorBanner, setErrorBanner] = useState<{
+    message: string;
+    lastText: string;
+    retryable?: boolean;
+  } | null>(null);
+  const [clarificationQuestion, setClarificationQuestion] = useState<string | null>(null);
+  const [actionConfirmation, setActionConfirmation] = useState<{
+    message: string;
+    onUndo?: () => void;
+  } | null>(null);
   const [previewItems, setPreviewItems] = useState<AiExtractedExpense[]>([]);
   const [previewSource, setPreviewSource] = useState<'text' | 'voice'>('text');
   const [previewTranscript, setPreviewTranscript] = useState<string | undefined>(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+  const lastCompletedRef = useRef<{ text: string; key: string; atMs: number } | null>(null);
 
   const queueEntries = useAiQueueStore((state) => state.entries);
   const readyEntry = queueEntries.find((entry) => entry.status === 'ready' && entry.items?.length);
@@ -64,68 +94,237 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
     }
   }, [categories, netInfo.isConnected, netInfo.isInternetReachable, pendingCount]);
 
+  const applyConfirmedBanner = useCallback(
+    (message: string, undo?: () => void, undoToastMsg = 'Undid change.') => {
+      setActionConfirmation({
+        message,
+        onUndo: undo
+          ? () => {
+              undo();
+              showToast({ message: undoToastMsg, variant: 'info' });
+            }
+          : undefined,
+      });
+      showToast({
+        message,
+        variant: 'success',
+        actionLabel: undo ? 'Undo' : undefined,
+        onAction: undo
+          ? () => {
+              undo();
+              setActionConfirmation(null);
+              showToast({ message: undoToastMsg, variant: 'info' });
+            }
+          : undefined,
+      });
+    },
+    []
+  );
+
+  const handleParsedCreate = useCallback(
+    (
+      items: AiExtractedExpense[],
+      rawText: string,
+      source: 'text' | 'voice',
+      requestKey: string,
+      fromQueue = false
+    ) => {
+      const canAutoPersistVoice =
+        source === 'voice' &&
+        !fromQueue &&
+        items.length > 0 &&
+        items.every(
+          (item) =>
+            item.amountMajor > 0 &&
+            item.merchant.trim().length > 0 &&
+            item.confidence >= VOICE_AUTO_SAVE_CONFIDENCE
+        );
+
+      if (canAutoPersistVoice) {
+        try {
+          const result = commitExtractedTransactions({
+            items: items.map((item) => ({ ...item, originalCategoryId: item.categoryId })),
+            categories,
+            currency,
+            source: 'voice',
+            requestKey,
+          });
+          void hapticSuccess();
+          setPreviewOpen(false);
+          setInputText('');
+          setErrorBanner(null);
+          setClarificationQuestion(null);
+          setActiveQueueId(null);
+          applyConfirmedBanner(result.confirmationMessage, result.undo, 'Undid voice transaction.');
+        } catch (persistErr: unknown) {
+          void hapticError();
+          setErrorBanner({
+            message:
+              persistErr instanceof Error
+                ? persistErr.message
+                : 'Could not save transaction. Please try again.',
+            lastText: rawText,
+          });
+        }
+        return;
+      }
+
+      void hapticSuccess();
+      setErrorBanner(null);
+      setClarificationQuestion(null);
+      setActiveQueueId(null);
+      setPreviewSource(source);
+      setPreviewTranscript(source === 'voice' ? rawText : undefined);
+      setPreviewItems(items);
+      setPreviewOpen(true);
+    },
+    [applyConfirmedBanner, categories, currency]
+  );
+
   const submitNaturalLog = useCallback(
     async (rawText: string, source: 'text' | 'voice') => {
       const trimmed = rawText.trim();
-      if (!trimmed || busy) return;
+      if (!trimmed || busy || submitLockRef.current) return;
       if (categories.length === 0) {
         showToast({ message: 'Still loading categories — try in a moment.', variant: 'info' });
         return;
       }
 
-      const localShortcut = tryParseLocalLearnedExpense(trimmed, categories);
-      if (localShortcut) {
-        void hapticSuccess();
-        setErrorBanner(null);
-        setActiveQueueId(null);
-        setPreviewSource(source);
-        setPreviewTranscript(source === 'voice' ? trimmed : undefined);
-        setPreviewItems([localShortcut]);
-        setPreviewOpen(true);
-        return;
-      }
+      const normalizedLower = trimmed.toLowerCase();
+      const nowMs = Date.now();
+      const reuseSameWindow =
+        lastCompletedRef.current &&
+        lastCompletedRef.current.text === normalizedLower &&
+        nowMs - lastCompletedRef.current.atMs < DUPLICATE_SUBMIT_WINDOW_MS;
+      const requestKey = reuseSameWindow
+        ? lastCompletedRef.current!.key
+        : `${source}_${nowMs}_${trimmed.slice(0, 24)}`;
 
-      const isOffline = netInfo.isConnected === false || netInfo.isInternetReachable === false;
-      if (isOffline) {
-        useAiQueueStore.getState().enqueue(trimmed, source);
-        setInputText('');
-        setErrorBanner(null);
-        void hapticLight();
-        showToast({
-          message: 'Offline — queued for Luma and will parse once reconnected.',
-          variant: 'info',
-        });
-        return;
-      }
+      submitLockRef.current = true;
+      setActionConfirmation(null);
+      setClarificationQuestion(null);
 
-      setBusy(true);
-      setErrorBanner(null);
       try {
-        const items = await parseMagicLog(trimmed, categories);
-        void hapticSuccess();
-        setActiveQueueId(null);
-        setPreviewSource(source);
-        setPreviewTranscript(source === 'voice' ? trimmed : undefined);
-        setPreviewItems(items);
-        setPreviewOpen(true);
+        const localShortcut = tryParseLocalLearnedExpense(trimmed, categories);
+        if (localShortcut) {
+          handleParsedCreate([localShortcut], trimmed, source, requestKey);
+          lastCompletedRef.current = { text: normalizedLower, key: requestKey, atMs: Date.now() };
+          return;
+        }
+
+        const isOffline = netInfo.isConnected === false || netInfo.isInternetReachable === false;
+        if (isOffline) {
+          if (isLikelyEditOrDeleteCommand(trimmed)) {
+            void hapticError();
+            setErrorBanner({
+              message:
+                'You are offline — connect to use AI edit/delete commands, or tap a transaction below.',
+              lastText: trimmed,
+              retryable: false,
+            });
+            return;
+          }
+
+          useAiQueueStore.getState().enqueue(trimmed, source);
+          setInputText('');
+          setErrorBanner(null);
+          void hapticLight();
+          showToast({
+            message:
+              'Offline — network is needed for Gemini parsing. Queued to parse online, or tap + to add manually.',
+            variant: 'info',
+          });
+          return;
+        }
+
+        setBusy(true);
+        setErrorBanner(null);
+        const commandResult = await parseNaturalAiCommand(trimmed, categories);
+        lastCompletedRef.current = { text: normalizedLower, key: requestKey, atMs: Date.now() };
+
+        if (commandResult.kind === 'clarify') {
+          void hapticLight();
+          setClarificationQuestion(commandResult.question);
+          return;
+        }
+
+        if (commandResult.kind === 'edit') {
+          const outcome = executeAiEditCommand({
+            command: commandResult.command,
+            recentTransactions,
+            categories,
+            currency,
+            requestKey,
+          });
+          if (outcome.status === 'clarify') {
+            void hapticLight();
+            setClarificationQuestion(outcome.question);
+            return;
+          }
+          void hapticSuccess();
+          setInputText('');
+          applyConfirmedBanner(outcome.message, outcome.undo, 'Reverted transaction edit.');
+          return;
+        }
+
+        if (commandResult.kind === 'delete') {
+          const outcome = executeAiDeleteCommand({
+            command: commandResult.command,
+            recentTransactions,
+            currency,
+            requestKey,
+          });
+          if (outcome.status === 'clarify') {
+            void hapticLight();
+            setClarificationQuestion(outcome.question);
+            return;
+          }
+          void hapticSuccess();
+          setInputText('');
+          applyConfirmedBanner(outcome.message, outcome.undo, 'Restored deleted transaction.');
+          return;
+        }
+
+        handleParsedCreate(commandResult.items, trimmed, source, requestKey);
       } catch (error: unknown) {
         const aiErr = error instanceof AiServiceError ? error : mapToAiServiceError(error);
         if (aiErr.kind === 'offline') {
-          useAiQueueStore.getState().enqueue(trimmed, source);
-          setInputText('');
-          showToast({
-            message: 'Offline — queued for Luma and will parse once reconnected.',
-            variant: 'info',
-          });
+          if (isLikelyEditOrDeleteCommand(trimmed)) {
+            void hapticError();
+            setErrorBanner({
+              message:
+                'You are offline — connect to run AI edit/delete commands.',
+              lastText: trimmed,
+              retryable: true,
+            });
+          } else {
+            useAiQueueStore.getState().enqueue(trimmed, source);
+            setInputText('');
+            showToast({
+              message:
+                'Offline — network is needed for Gemini parsing. Queued for when you reconnect.',
+              variant: 'info',
+            });
+          }
         } else {
           void hapticError();
-          setErrorBanner({ message: aiErr.message, lastText: trimmed });
+          setErrorBanner({ message: aiErr.message, lastText: trimmed, retryable: true });
         }
       } finally {
+        submitLockRef.current = false;
         setBusy(false);
       }
     },
-    [busy, categories, netInfo.isConnected, netInfo.isInternetReachable]
+    [
+      applyConfirmedBanner,
+      busy,
+      categories,
+      currency,
+      handleParsedCreate,
+      netInfo.isConnected,
+      netInfo.isInternetReachable,
+      recentTransactions,
+    ]
   );
 
   const {
@@ -300,7 +499,10 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
       </View>
 
       <AiBarStatusBanner
+        actionConfirmation={actionConfirmation}
+        clarificationQuestion={clarificationQuestion}
         errorBanner={errorBanner}
+        onDismissConfirmation={() => setActionConfirmation(null)}
         onOpenReady={handleOpenReadyQueue}
         onRetry={(txt) => void submitNaturalLog(txt, 'text')}
         pendingCount={pendingCount}

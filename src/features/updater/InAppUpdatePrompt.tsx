@@ -16,7 +16,7 @@ function UpdatePanelBody({ forced }: { forced: boolean }) {
   const manifest = useUpdaterStore((s) => s.manifest);
   const phase = useUpdaterStore((s) => s.phase);
   const progress = useUpdaterStore((s) => s.progress);
-  const errorMessage = useUpdaterStore((s) => s.errorMessage);
+  const apkDownloadErrorMessage = useUpdaterStore((s) => s.apkDownloadErrorMessage);
   const downloadAndInstall = useUpdaterStore((s) => s.downloadAndInstall);
   const dismissOptional = useUpdaterStore((s) => s.dismissOptional);
   const installed = getInstalledVersionInfo();
@@ -40,7 +40,9 @@ function UpdatePanelBody({ forced }: { forced: boolean }) {
         ? 'Ready to install'
         : phase === 'permission_needed'
           ? 'Retry Installer'
-          : 'Update now';
+          : phase === 'error'
+            ? 'Retry download'
+            : 'Update now';
 
   const handlePrimary = () => {
     if (phase === 'permission_needed' || phase === 'ready') {
@@ -138,7 +140,7 @@ function UpdatePanelBody({ forced }: { forced: boolean }) {
       ) : null}
 
       <AppButton
-        errorMessage={phase === 'error' ? (errorMessage ?? undefined) : undefined}
+        errorMessage={phase === 'error' ? (apkDownloadErrorMessage ?? 'APK download failed.') : undefined}
         fullWidth
         icon={<Download color={theme.colors.onPrimary} size={16} strokeWidth={1.75} />}
         label={buttonLabel}

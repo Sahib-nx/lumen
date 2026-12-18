@@ -1,17 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Landmark, Plus, Sparkles, Trash2, Wallet } from 'lucide-react-native';
 
 import { AppButton, type AppButtonState, Card, Chip, MoodSelector, TextField } from '@/components';
-import { isoDateToLocalDate } from '@/features/ai-log/magicLogApi';
 import { saveReceiptItems } from '@/features/items/api';
 import {
   computeUnitPriceMinor,
   isDiscountOrTaxLine,
   normalizeItemUnitAndQuantity,
 } from '@/features/items/itemMath';
-import { addTransaction } from '@/features/transactions/api';
-import { saveMerchantCategory, type ReceiptLineItem, type ReceiptScanOutput } from '@/lib/ai';
+import { commitExtractedTransactions } from '@/features/transactions/api';
+import { toDateValue } from '@/features/transactions/balanceMath';
+import type { ReceiptLineItem, ReceiptScanOutput } from '@/lib/ai';
 import { hapticError, hapticLight, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { formatCurrencyAmount, toMinorUnits } from '@/lib/utils/date';
@@ -69,6 +69,8 @@ export function ReceiptPreviewCard({
     buildEditableItems(initialData.lineItems)
   );
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
+  const savingLockRef = useRef(false);
+  const requestKeyRef = useRef<string>('');
 
   if (initialData !== prevInitialData) {
     setPrevInitialData(initialData);
@@ -79,6 +81,11 @@ export function ReceiptPreviewCard({
     setNote(initialData.note);
     setEditableItems(buildEditableItems(initialData.lineItems));
   }
+
+  useEffect(() => {
+    savingLockRef.current = false;
+    requestKeyRef.current = `receipt_${Date.now()}_${initialData.merchant}_${initialData.totalMajor}`;
+  }, [initialData]);
 
   const updateEditableItem = useCallback(
     (key: string, patch: Partial<Omit<EditableReceiptItem, 'key'>>) => {
@@ -109,72 +116,106 @@ export function ReceiptPreviewCard({
   }, []);
 
   const handleSave = useCallback(() => {
-    const minorTotal = toMinorUnits(totalText, currency.minorMultiplier);
-    if (minorTotal <= 0) {
+    if (savingLockRef.current) return;
+
+    const cleanDate = dateIso.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
       void hapticError();
       setSaveState('error');
+      showToast({ message: 'Enter receipt date as YYYY-MM-DD.', variant: 'warning' });
       return;
     }
 
-    setSaveState('loading');
-    const cleanMerchant = merchant.trim() || 'Receipt';
-    const txDate = isoDateToLocalDate(dateIso);
-    if (categoryId !== initialData.suggestedCategoryId) {
-      saveMerchantCategory(cleanMerchant, categoryId);
+    const totalMajor = Number.parseFloat(totalText.replace(/,/g, ''));
+    const minorTotal = toMinorUnits(totalText, currency.minorMultiplier);
+    if (!Number.isFinite(totalMajor) || minorTotal <= 0) {
+      void hapticError();
+      setSaveState('error');
+      showToast({ message: 'Enter a valid receipt total above zero.', variant: 'warning' });
+      return;
     }
 
-    const txId = addTransaction({
-      amount: minorTotal,
-      type: 'expense',
-      account,
-      categoryId,
-      merchant: cleanMerchant,
-      note: note.trim(),
-      date: txDate,
-      source: 'receipt',
-      mood,
-    });
+    savingLockRef.current = true;
+    setSaveState('loading');
+    try {
+      const cleanMerchant = merchant.trim() || 'Receipt';
+      const result = commitExtractedTransactions({
+        items: [
+          {
+            amountMajor: totalMajor,
+            type: 'expense',
+            account,
+            categoryId,
+            originalCategoryId: initialData.suggestedCategoryId,
+            merchant: cleanMerchant,
+            dateIso: cleanDate,
+            note: note.trim(),
+          },
+        ],
+        categories,
+        currency,
+        source: 'receipt',
+        mood,
+        requestKey: requestKeyRef.current,
+      });
 
-    const itemsToSave = editableItems
-      .map((item) => {
-        const parsedQty = Number.parseFloat(item.quantityText.replace(/,/g, '.'));
-        const amountMinor = toMinorUnits(item.amountText, currency.minorMultiplier);
-        return {
-          name: item.name.trim(),
-          unit: item.unit.trim() || 'pcs',
-          quantity: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
-          amountMinor,
-        };
-      })
-      .filter((item) => item.name.length > 0 && item.amountMinor > 0 && !isDiscountOrTaxLine(item));
+      const txId = result.transactionIds[0];
+      const txDate = toDateValue(result.createdTransactions[0]!.date);
 
-    if (itemsToSave.length > 0) {
-      void saveReceiptItems({
-        merchant: cleanMerchant,
-        date: txDate,
-        transactionId: txId,
-        items: itemsToSave,
+      const itemsToSave = editableItems
+        .map((item) => {
+          const parsedQty = Number.parseFloat(item.quantityText.replace(/,/g, '.'));
+          const amountMinor = toMinorUnits(item.amountText, currency.minorMultiplier);
+          return {
+            name: item.name.trim(),
+            unit: item.unit.trim() || 'pcs',
+            quantity: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+            amountMinor,
+          };
+        })
+        .filter((item) => item.name.length > 0 && item.amountMinor > 0 && !isDiscountOrTaxLine(item));
+
+      if (txId && itemsToSave.length > 0) {
+        void saveReceiptItems({
+          merchant: cleanMerchant,
+          date: txDate,
+          transactionId: txId,
+          items: itemsToSave,
+        });
+      }
+
+      setSaveState('success');
+      void hapticSuccess();
+      showToast({
+        message: result.confirmationMessage,
+        variant: 'success',
+        actionLabel: 'Undo',
+        onAction: () => {
+          result.undo();
+          showToast({ message: 'Undid receipt expense.', variant: 'info' });
+        },
+      });
+
+      setTimeout(() => {
+        savingLockRef.current = false;
+        setSaveState('idle');
+        onSaved();
+      }, 550);
+    } catch (error: unknown) {
+      savingLockRef.current = false;
+      setSaveState('error');
+      void hapticError();
+      showToast({
+        message:
+          error instanceof Error ? error.message : 'Could not save receipt expense.',
+        variant: 'danger',
       });
     }
-
-    setSaveState('success');
-    void hapticSuccess();
-    const cat = categories.find((c) => c.id === categoryId);
-    showToast({
-      message: `Nice — ${formatCurrencyAmount(minorTotal, currency.symbol, currency.minorMultiplier)} logged for ${cleanMerchant} ${cat?.emoji ?? '🧾'}`,
-      variant: 'success',
-    });
-
-    setTimeout(() => {
-      setSaveState('idle');
-      onSaved();
-    }, 550);
   }, [
     account,
     categories,
     categoryId,
-    currency.minorMultiplier,
-    currency.symbol,
+    currency,
     dateIso,
     editableItems,
     initialData.suggestedCategoryId,
@@ -198,6 +239,24 @@ export function ReceiptPreviewCard({
           {initialData.learnedFromMemory ? ' · Remembered' : ''}
         </Text>
       </View>
+
+      {initialData.confidence < 0.7 ? (
+        <View
+          style={[
+            styles.cautionBanner,
+            { backgroundColor: theme.colors.coralSoft, borderColor: theme.colors.coral },
+          ]}
+        >
+          <Text
+            style={[
+              styles.cautionText,
+              { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium },
+            ]}
+          >
+            Low scan confidence — verify the total, merchant, and date before tapping Add Expense.
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.row}>
         <View style={styles.flex}>
@@ -429,7 +488,7 @@ export function ReceiptPreviewCard({
           <AppButton label="Retake" onPress={onRetake} variant="secondary" />
         </View>
         <View style={styles.saveWrap}>
-          <AppButton label="Save Receipt" onPress={handleSave} state={saveState} successLabel="Saved" />
+          <AppButton label="Add Expense" onPress={handleSave} state={saveState} successLabel="Saved" />
         </View>
       </View>
     </Card>
@@ -439,6 +498,8 @@ export function ReceiptPreviewCard({
 const styles = StyleSheet.create({
   card: { gap: 12 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  cautionBanner: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
+  cautionText: { fontSize: 12, lineHeight: 16 },
   aiDot: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 12 },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },

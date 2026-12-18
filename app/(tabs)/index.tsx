@@ -72,7 +72,7 @@ function HomeTabContent() {
   const { budgets } = useBudgets(currentMonth);
   const { categories } = useCategories();
   const { items: recurringItems } = useRecurringItems();
-  const { transactions, loading: txLoading } = useTransactions({ month: currentMonth, pageSize: 5 });
+  const { transactions, loading: txLoading } = useTransactions({ month: currentMonth, pageSize: 15 });
   const {
     metrics: budgetMetrics,
     loading: budgetLoading,
@@ -259,6 +259,7 @@ function HomeTabContent() {
           categories={categories}
           currency={currency}
           onPressScan={() => router.push('/scan')}
+          recentTransactions={transactions}
         />
 
         <View style={styles.toolsRow}>

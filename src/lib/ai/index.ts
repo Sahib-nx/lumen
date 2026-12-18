@@ -11,7 +11,7 @@ export {
   resetAiRateLimit,
   setCachedAiValue,
 } from './cacheAndQuota';
-export { generateStructuredJson, streamAiText, testGeminiApiKey } from './client';
+export { generateStructuredJson, streamAiText, testGeminiApiKey, testSavedGeminiKey } from './client';
 export {
   DEFAULT_GEMINI_MODEL,
   GEMINI_MODEL_OPTIONS,
@@ -42,13 +42,16 @@ export { flushAiOfflineQueue, useAiQueueStore } from './offlineQueue';
 export {
   AiExtractedExpenseSchema,
   buildMagicLogGeminiSchema,
+  buildNaturalAiCommandGeminiSchema,
   buildPaymentScreenshotGeminiSchema,
   buildReceiptGeminiSchema,
   MagicLogOutputSchema,
+  NaturalAiCommandSchema,
   PaymentScreenshotOutputSchema,
   ReceiptLineItemSchema,
   ReceiptScanOutputSchema,
   type GeminiSchemaNode,
+  type NaturalAiCommandOutput,
 } from './schemas';
 export {
   AiServiceError,

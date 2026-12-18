@@ -21,10 +21,24 @@ import { mapTransactionDoc } from './mutations';
 
 export {
   addTransaction,
+  clearTransactionRequestDedupeCache,
   deleteTransaction,
   restoreTransaction,
   updateTransaction,
 } from './mutations';
+export {
+  clearAiCommandDedupeCache,
+  commitExtractedTransactions,
+  executeAiDeleteCommand,
+  executeAiEditCommand,
+  formatTransactionConfirmation,
+  resolveCategoryForTransaction,
+  type AiDeleteCommandSpec,
+  type AiEditCommandSpec,
+  type AiMutationExecutionResult,
+  type CommitExtractedTransactionsParams,
+  type CommitExtractedTransactionsResult,
+} from './transactionActions';
 export { useSummary, type UseSummaryResult } from './useSummary';
 
 export interface TransactionFilterOptions {

@@ -5,19 +5,100 @@ export interface RetryOptions {
 }
 
 export class TimeoutError extends Error {
-  constructor(message = 'Request timed out. Please check your connection and try again.') {
+  constructor(message = 'Request timed out before the server responded. Please try again.') {
     super(message);
     this.name = 'TimeoutError';
+  }
+}
+
+export class RequestAbortedError extends Error {
+  constructor(message = 'Request was cancelled.') {
+    super(message);
+    this.name = 'RequestAbortedError';
+  }
+}
+
+export interface FetchWithTimeoutInit extends RequestInit {
+  timeoutMs?: number;
+  timeoutMessage?: string;
+}
+
+/**
+ * Runs fetch() with an AbortController-backed timeout and optional external cancellation signal
+ * so stalled Android HTTP requests actually abort instead of continuing in the background.
+ */
+export async function fetchWithTimeout(
+  input: string,
+  init: FetchWithTimeoutInit = {}
+): Promise<Response> {
+  const { timeoutMs = 15_000, timeoutMessage, signal: externalSignal, ...fetchInit } = init;
+
+  if (externalSignal?.aborted) {
+    throw new RequestAbortedError();
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  let externallyAborted = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const onExternalAbort = () => {
+    externallyAborted = true;
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const abortRacePromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+      reject(new TimeoutError(timeoutMessage));
+    }, timeoutMs);
+
+    if (externalSignal) {
+      externalSignal.addEventListener('abort', () => reject(new RequestAbortedError()), {
+        once: true,
+      });
+    }
+  });
+
+  try {
+    return await Promise.race([
+      fetch(input, { ...fetchInit, signal: controller.signal }),
+      abortRacePromise,
+    ]);
+  } catch (error: unknown) {
+    if (externallyAborted || externalSignal?.aborted) {
+      throw new RequestAbortedError();
+    }
+    if (timedOut || (error instanceof Error && error.name === 'AbortError' && !externallyAborted)) {
+      throw error instanceof TimeoutError ? error : new TimeoutError(timeoutMessage);
+    }
+    throw error;
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
 /**
  * Runs an async operation with a strict timeout (default 15s).
  */
-export async function withTimeout<T>(promise: Promise<T>, timeoutMs = 15000): Promise<T> {
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = 15000,
+  timeoutMessage?: string
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TimeoutError()), timeoutMs);
+    timer = setTimeout(() => reject(new TimeoutError(timeoutMessage)), timeoutMs);
   });
 
   try {

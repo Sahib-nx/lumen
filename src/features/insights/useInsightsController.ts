@@ -21,7 +21,7 @@ import {
 } from '@/features/insights/weeklyAiSummary';
 import { useProfile } from '@/features/profile/api';
 import { useSummary, useTransactions } from '@/features/transactions/api';
-import { useGeminiKeyStore } from '@/lib/ai';
+import { mapToAiServiceError, useGeminiKeyStore } from '@/lib/ai';
 import {
   formatCurrencyAmount,
   getMonthBounds,
@@ -148,7 +148,12 @@ export function useInsightsController() {
       });
       setAiWeekly(next);
     } catch (error: unknown) {
-      setWeeklyError(error instanceof Error ? error.message : 'Unable to refresh summary.');
+      const mapped = mapToAiServiceError(error);
+      setWeeklyError(
+        mapped.kind === 'offline'
+          ? 'Offline — showing your deterministic on-device briefing below.'
+          : mapped.message
+      );
     } finally {
       setWeeklyLoading(false);
     }

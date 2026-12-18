@@ -42,16 +42,45 @@ export function AiForecastAndLeaksSection({
       <Card variant="ai">
         <View style={styles.headerRow}>
           <View style={styles.titleRow}>
-            <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]} />
-            <Sparkles color={theme.colors.aiText} size={16} strokeWidth={1.75} />
-            <Text
+            <View
               style={[
-                styles.cardTitle,
-                { color: theme.colors.aiText, fontFamily: theme.fontFamilies.uiBold },
+                styles.aiDot,
+                {
+                  backgroundColor:
+                    weeklySummary.source === 'ai'
+                      ? theme.colors.aiYellow
+                      : theme.colors.primary,
+                },
               ]}
-            >
-              Weekly Luma Briefing · {weeklySummary.weekKey}
-            </Text>
+            />
+            <Sparkles
+              color={
+                weeklySummary.source === 'ai' ? theme.colors.aiText : theme.colors.primary
+              }
+              size={16}
+              strokeWidth={1.75}
+            />
+            <View style={styles.titleMeta}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: theme.colors.aiText, fontFamily: theme.fontFamilies.uiBold },
+                ]}
+              >
+                Weekly Luma Briefing · {weeklySummary.weekKey}
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.sourceLabel,
+                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                ]}
+              >
+                {weeklySummary.source === 'ai'
+                  ? 'Gemini AI explanation (cached this week)'
+                  : 'On-device calculation'}
+              </Text>
+            </View>
           </View>
           {hasGeminiKey ? (
             <View style={styles.inlineBtnWrap}>
@@ -117,21 +146,32 @@ export function AiForecastAndLeaksSection({
               size={16}
               strokeWidth={1.75}
             />
-            <Text
-              maxFontSizeMultiplier={2}
-              style={[
-                styles.cardTitle,
-                {
-                  color:
-                    forecast.isOverBudget && !theme.isDark
-                      ? theme.colors.coral
-                      : theme.colors.aiText,
-                  fontFamily: theme.fontFamilies.uiBold,
-                },
-              ]}
-            >
-              Month-End Forecast
-            </Text>
+            <View style={styles.titleMeta}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.cardTitle,
+                  {
+                    color:
+                      forecast.isOverBudget && !theme.isDark
+                        ? theme.colors.coral
+                        : theme.colors.aiText,
+                    fontFamily: theme.fontFamilies.uiBold,
+                  },
+                ]}
+              >
+                Month-End Forecast
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.sourceLabel,
+                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                ]}
+              >
+                On-device calculation
+              </Text>
+            </View>
           </View>
           {forecast.projectedSpendMinor > 0 ? (
             <View
@@ -171,14 +211,25 @@ export function AiForecastAndLeaksSection({
           <View style={styles.titleRow}>
             <View style={[styles.aiDot, { backgroundColor: theme.colors.aiYellow }]} />
             <Droplets color={theme.colors.aiText} size={16} strokeWidth={1.75} />
-            <Text
-              style={[
-                styles.cardTitle,
-                { color: theme.colors.aiText, fontFamily: theme.fontFamilies.uiBold },
-              ]}
-            >
-              Money Leaks Radar
-            </Text>
+            <View style={styles.titleMeta}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: theme.colors.aiText, fontFamily: theme.fontFamilies.uiBold },
+                ]}
+              >
+                Money Leaks Radar
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.sourceLabel,
+                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium },
+                ]}
+              >
+                On-device rule scan
+              </Text>
+            </View>
           </View>
           {leaks.hasLeaks ? (
             <Text
@@ -212,8 +263,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 },
+  titleMeta: { flex: 1, minWidth: 0 },
   aiDot: { width: 8, height: 8, borderRadius: 4 },
   cardTitle: { fontSize: 14, flexShrink: 1 },
+  sourceLabel: { fontSize: 11, lineHeight: 15, marginTop: 1 },
   inlineBtnWrap: { flexShrink: 0 },
   inlineBtn: { minHeight: 36, paddingHorizontal: 10 },
   tabularFigure: { fontSize: 15, fontVariant: ['tabular-nums'] },

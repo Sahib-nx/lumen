@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { KeyRound, Sliders, Sparkles, Trash2 } from 'lucide-react-native';
+import { KeyRound, ShieldCheck, Sliders, Sparkles, Trash2 } from 'lucide-react-native';
 
-import { AppButton, Card, Chip, TextField } from '@/components';
+import { AppButton, type AppButtonState, Card, Chip, TextField } from '@/components';
 import {
   DEFAULT_GEMINI_MODEL,
   GEMINI_MODEL_OPTIONS,
@@ -11,9 +11,10 @@ import {
   removeGeminiApiKey,
   resetSelectedGeminiModel,
   setSelectedGeminiModel,
+  testSavedGeminiKey,
   useGeminiKeyStore,
 } from '@/lib/ai';
-import { hapticSuccess } from '@/lib/haptics';
+import { hapticError, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { useTheme } from '@/theme';
 
@@ -23,6 +24,25 @@ export function GeminiSettingsCards() {
   const hasKey = useGeminiKeyStore((state) => state.hasKey);
   const maskedKey = useGeminiKeyStore((state) => state.maskedKey);
   const [modelInput, setModelInput] = useState(() => getSelectedGeminiModel());
+  const [verifyState, setVerifyState] = useState<AppButtonState>('idle');
+  const [verifyError, setVerifyError] = useState<string | undefined>(undefined);
+
+  const handleVerifySaved = useCallback(async () => {
+    setVerifyState('loading');
+    setVerifyError(undefined);
+    try {
+      await testSavedGeminiKey();
+      setVerifyState('success');
+      void hapticSuccess();
+      showToast({ message: `Saved key verified on ${getSelectedGeminiModel()}`, variant: 'success' });
+    } catch (error: unknown) {
+      setVerifyState('error');
+      void hapticError();
+      const msg = error instanceof Error ? error.message : 'Saved key verification failed.';
+      setVerifyError(msg);
+      showToast({ message: msg, variant: 'warning' });
+    }
+  }, []);
 
   const handleRemoveKey = useCallback(async () => {
     await removeGeminiApiKey();
@@ -67,13 +87,26 @@ export function GeminiSettingsCards() {
             variant={hasKey ? 'secondary' : 'primary'}
           />
           {hasKey ? (
-            <AppButton
-              fullWidth
-              icon={<Trash2 size={16} color="#FFFFFF" strokeWidth={1.75} />}
-              label="Remove Key"
-              onPress={handleRemoveKey}
-              variant="danger"
-            />
+            <>
+              <AppButton
+                errorMessage={verifyError}
+                fullWidth
+                icon={<ShieldCheck size={16} color={theme.colors.textPrimary} strokeWidth={1.75} />}
+                label="Verify Saved Key"
+                onPress={() => void handleVerifySaved()}
+                onResetState={() => setVerifyState('idle')}
+                state={verifyState}
+                successLabel="Verified"
+                variant="secondary"
+              />
+              <AppButton
+                fullWidth
+                icon={<Trash2 size={16} color="#FFFFFF" strokeWidth={1.75} />}
+                label="Remove Key"
+                onPress={handleRemoveKey}
+                variant="danger"
+              />
+            </>
           ) : null}
         </View>
       </Card>

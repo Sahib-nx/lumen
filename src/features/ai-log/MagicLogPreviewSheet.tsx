@@ -3,15 +3,14 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { RotateCcw, Sparkles } from 'lucide-react-native';
 
 import { AppButton, type AppButtonState, BottomSheet, MoodSelector, TextField } from '@/components';
-import { addTransaction } from '@/features/transactions/api';
-import { saveMerchantCategory, type AiExtractedExpense } from '@/lib/ai';
+import { commitExtractedTransactions } from '@/features/transactions/api';
+import type { AiExtractedExpense } from '@/lib/ai';
 import { hapticError, hapticSelection, hapticSuccess } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
-import { formatCurrencyAmount, toMinorUnits } from '@/lib/utils/date';
+import { toMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { Category, CurrencyMeta } from '@/types/finance';
 
-import { isoDateToLocalDate } from './magicLogApi';
 import { MagicLogPreviewCard, type EditableAiCardItem } from './MagicLogPreviewCard';
 
 export interface MagicLogPreviewSheetProps {
@@ -56,6 +55,7 @@ export function MagicLogPreviewSheet({
   const [mood, setMood] = useState<string | undefined>(undefined);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const savingLockRef = useRef(false);
+  const sheetRequestKeyRef = useRef<string>('');
 
   if (visible !== prevVisible || items !== prevItems) {
     setPrevVisible(visible);
@@ -72,6 +72,7 @@ export function MagicLogPreviewSheet({
   useEffect(() => {
     if (visible) {
       savingLockRef.current = false;
+      sheetRequestKeyRef.current = `preview_${Date.now()}_${items.map((i) => `${i.merchant}_${i.amountMajor}`).join('|')}`;
     }
   }, [visible, items]);
 
@@ -111,55 +112,54 @@ export function MagicLogPreviewSheet({
 
     savingLockRef.current = true;
     setSaveState('loading');
-    for (const draft of drafts) {
-      const amountMinor = toMinorUnits(draft.amountMajor, currency.minorMultiplier);
-      const account = draft.account === 'cash' ? 'cash' : 'bank';
-      if (draft.type !== 'transfer' && draft.categoryId !== draft.originalCategoryId) {
-        saveMerchantCategory(draft.merchant, draft.categoryId);
-      }
-      addTransaction({
-        amount: amountMinor,
-        type: draft.type,
-        account,
-        categoryId: draft.type === 'transfer' ? 'transfer' : draft.categoryId,
-        merchant:
-          draft.merchant.trim() ||
-          (draft.type === 'transfer'
-            ? account === 'cash'
-              ? 'Cash → Bank'
-              : 'Bank → Cash'
-            : 'Expense'),
-        note: draft.note.trim(),
-        date: isoDateToLocalDate(draft.dateIso),
+    try {
+      const result = commitExtractedTransactions({
+        items: drafts.map((d) => ({
+          amountMajor: d.amountMajor,
+          type: d.type,
+          account: d.account,
+          categoryId: d.categoryId,
+          originalCategoryId: d.originalCategoryId,
+          merchant: d.merchant,
+          dateIso: d.dateIso,
+          note: d.note,
+        })),
+        categories,
+        currency,
         source,
-        mood: draft.type === 'expense' ? mood : undefined,
+        mood,
+        requestKey: sheetRequestKeyRef.current,
+      });
+
+      setSaveState('success');
+      void hapticSuccess();
+      showToast({
+        message: result.confirmationMessage,
+        variant: 'success',
+        actionLabel: 'Undo',
+        onAction: () => {
+          result.undo();
+          showToast({ message: 'Undid saved transaction.', variant: 'info' });
+        },
+      });
+      onSaved?.();
+
+      setTimeout(() => {
+        savingLockRef.current = false;
+        setSaveState('idle');
+        onClose();
+      }, 550);
+    } catch (error: unknown) {
+      savingLockRef.current = false;
+      setSaveState('error');
+      void hapticError();
+      showToast({
+        message:
+          error instanceof Error ? error.message : 'Could not save transaction. Please try again.',
+        variant: 'danger',
       });
     }
-
-    setSaveState('success');
-    void hapticSuccess();
-
-    const first = drafts[0];
-    const summaryToast =
-      drafts.length === 1 && first
-        ? `Nice — ${formatCurrencyAmount(
-            toMinorUnits(first.amountMajor, currency.minorMultiplier),
-            currency.symbol,
-            currency.minorMultiplier
-          )} logged for ${first.merchant} ${
-            categories.find((c) => c.id === first.categoryId)?.emoji ?? '✨'
-          }`
-        : `Awesome — logged ${drafts.length} transactions ✨`;
-
-    showToast({ message: summaryToast, variant: 'success' });
-    onSaved?.();
-
-    setTimeout(() => {
-      savingLockRef.current = false;
-      setSaveState('idle');
-      onClose();
-    }, 550);
-  }, [categories, currency.minorMultiplier, currency.symbol, drafts, mood, onClose, onSaved, source]);
+  }, [categories, currency, drafts, mood, onClose, onSaved, source]);
 
   const transcriptChanged =
     source === 'voice' &&

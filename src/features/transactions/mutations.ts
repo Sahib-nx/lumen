@@ -32,10 +32,30 @@ import {
   invertBalanceDelta,
   normalizeAccount,
   shouldAffectBalances,
+  toDateValue,
 } from './balanceMath';
 
 export interface MutationBalanceOptions {
   balancesSetAt?: Timestamp | null;
+  requestKey?: string;
+}
+
+const REQUEST_DEDUPE_TTL_MS = 2 * 60 * 1000;
+const recentCreateRequests = new Map<string, { txId: string; recordedAtMs: number }>();
+
+export function clearTransactionRequestDedupeCache(): void {
+  recentCreateRequests.clear();
+}
+
+function resolveDedupedTxId(requestKey: string | undefined, nowMs: number): string | null {
+  if (!requestKey) return null;
+  for (const [key, entry] of recentCreateRequests.entries()) {
+    if (nowMs - entry.recordedAtMs > REQUEST_DEDUPE_TTL_MS) {
+      recentCreateRequests.delete(key);
+    }
+  }
+  const existing = recentCreateRequests.get(requestKey);
+  return existing ? existing.txId : null;
 }
 
 function parseDocTimestamp(value: unknown, fallback: Timestamp): Timestamp {
@@ -111,6 +131,14 @@ export function addTransaction(
   const uid = useAuthStore.getState().user?.uid;
   if (!uid) throw new Error('You must be signed in to add a transaction.');
 
+  const normalizedRequestKey = options?.requestKey?.trim();
+  const nowMs = Date.now();
+  const dedupeKey = normalizedRequestKey ? `${uid}:${normalizedRequestKey}` : undefined;
+  const existingId = resolveDedupedTxId(dedupeKey, nowMs);
+  if (existingId !== null) {
+    return existingId;
+  }
+
   const amount = Math.round(input.amount);
   if (amount <= 0) throw new Error('Transaction amount must be greater than zero.');
 
@@ -119,6 +147,7 @@ export function addTransaction(
   const month = getMonthKey(input.date);
   const batch = writeBatch(firestore);
   const txRef = doc(collection(firestore, 'users', uid, 'transactions'));
+  const txId = txRef?.id ?? (typeof txRef === 'string' ? txRef : `tx_${nowMs}`);
   const summaryRef = doc(firestore, 'users', uid, 'summaries', month);
 
   const payload: Record<string, unknown> = {
@@ -163,10 +192,16 @@ export function addTransaction(
   }
 
   void batch.commit().catch(() => undefined);
+  if (dedupeKey) {
+    recentCreateRequests.set(dedupeKey, {
+      txId,
+      recordedAtMs: nowMs,
+    });
+  }
   if (input.type !== 'transfer') {
     useStreakStore.getState().recordLog(input.date);
   }
-  return txRef.id;
+  return txId;
 }
 
 export function updateTransaction(
@@ -183,7 +218,7 @@ export function updateTransaction(
 
   const nextAccount = normalizeAccount(next.account);
   const nextCategoryId = next.type === 'transfer' ? 'transfer' : next.categoryId;
-  const oldMonth = getMonthKey(existing.date.toDate());
+  const oldMonth = getMonthKey(toDateValue(existing.date));
   const newMonth = getMonthKey(next.date);
   const batch = writeBatch(firestore);
 
@@ -261,7 +296,7 @@ export function deleteTransaction(
   const uid = useAuthStore.getState().user?.uid;
   if (!uid) return;
 
-  const month = getMonthKey(existing.date.toDate());
+  const month = getMonthKey(toDateValue(existing.date));
   const batch = writeBatch(firestore);
   batch.delete(doc(firestore, 'users', uid, 'transactions', existing.id));
   if (existing.type !== 'transfer') {
@@ -293,7 +328,7 @@ export function restoreTransaction(
   if (!uid) return;
 
   const account = normalizeAccount(existing.account);
-  const month = getMonthKey(existing.date.toDate());
+  const month = getMonthKey(toDateValue(existing.date));
   const batch = writeBatch(firestore);
   const payload: Record<string, unknown> = {
     amount: existing.amount,

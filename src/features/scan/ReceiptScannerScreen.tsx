@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { type CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -61,6 +62,14 @@ function ReceiptScannerContent() {
       setScanError(null);
       setResult(null);
       try {
+        const net = await NetInfo.fetch();
+        if (net.isConnected === false || net.isInternetReachable === false) {
+          void hapticError();
+          setScanError(
+            "You're offline. Internet is required for Gemini receipt OCR — use + Add Expense for manual entry."
+          );
+          return;
+        }
         const extracted = await analyzeReceiptImage(base64, mimeType, categories);
         void hapticSuccess();
         setResult(extracted);

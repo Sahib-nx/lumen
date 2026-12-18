@@ -1,24 +1,30 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { RotateCcw, Sparkles } from 'lucide-react-native';
+import { CheckCircle2, HelpCircle, RotateCcw, Sparkles, Undo2 } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
 import type { QueuedAiLogEntry } from '@/lib/ai';
 import { useTheme } from '@/theme';
 
 export interface AiBarStatusBannerProps {
-  errorBanner: { message: string; lastText: string } | null;
+  errorBanner: { message: string; lastText: string; retryable?: boolean } | null;
+  clarificationQuestion?: string | null;
+  actionConfirmation?: { message: string; onUndo?: () => void } | null;
   readyEntry: QueuedAiLogEntry | undefined;
   pendingCount: number;
   onRetry: (lastText: string) => void;
   onOpenReady: () => void;
+  onDismissConfirmation?: () => void;
 }
 
 export function AiBarStatusBanner({
   errorBanner,
+  clarificationQuestion,
+  actionConfirmation,
   readyEntry,
   pendingCount,
   onRetry,
   onOpenReady,
+  onDismissConfirmation,
 }: AiBarStatusBannerProps) {
   const { theme } = useTheme();
 
@@ -38,16 +44,71 @@ export function AiBarStatusBanner({
         >
           {errorBanner.message}
         </Text>
-        <PressableScale
-          accessibilityLabel="Retry AI parse"
-          onPress={() => onRetry(errorBanner.lastText)}
-          style={styles.retryBtn}
-        >
-          <RotateCcw size={14} color={theme.colors.textPrimary} strokeWidth={1.75} />
-          <Text style={{ color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 12 }}>
-            Retry
-          </Text>
-        </PressableScale>
+        {errorBanner.retryable !== false ? (
+          <PressableScale
+            accessibilityLabel="Retry AI parse"
+            onPress={() => onRetry(errorBanner.lastText)}
+            style={styles.retryBtn}
+          >
+            <RotateCcw size={14} color={theme.colors.textPrimary} strokeWidth={1.75} />
+            <Text style={{ color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 12 }}>
+              Retry
+            </Text>
+          </PressableScale>
+        ) : null}
+      </View>
+    );
+  }
+
+  if (clarificationQuestion) {
+    return (
+      <View
+        style={[
+          styles.statusPill,
+          {
+            backgroundColor: theme.colors.aiSurface,
+            borderColor: theme.colors.aiBorder,
+          },
+        ]}
+      >
+        <HelpCircle size={16} color={theme.colors.aiText} strokeWidth={1.75} />
+        <Text style={[styles.statusText, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
+          {clarificationQuestion}
+        </Text>
+      </View>
+    );
+  }
+
+  if (actionConfirmation) {
+    return (
+      <View
+        style={[
+          styles.statusPill,
+          {
+            backgroundColor: theme.colors.primarySoft,
+            borderColor: theme.colors.primary,
+          },
+        ]}
+      >
+        <CheckCircle2 size={16} color={theme.colors.primary} strokeWidth={1.75} />
+        <Text style={[styles.statusText, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
+          {actionConfirmation.message}
+        </Text>
+        {actionConfirmation.onUndo ? (
+          <PressableScale
+            accessibilityLabel="Undo AI action"
+            onPress={() => {
+              actionConfirmation.onUndo?.();
+              onDismissConfirmation?.();
+            }}
+            style={styles.retryBtn}
+          >
+            <Undo2 size={14} color={theme.colors.primary} strokeWidth={1.75} />
+            <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamilies.uiSemiBold, fontSize: 12 }}>
+              Undo
+            </Text>
+          </PressableScale>
+        ) : null}
       </View>
     );
   }

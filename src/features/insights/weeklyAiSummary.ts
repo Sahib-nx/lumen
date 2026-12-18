@@ -14,10 +14,19 @@ import type { WeeklyAiSummary } from './analyticsTypes';
 const WEEKLY_SUMMARY_PREFIX = 'lumen.ai.weekly_summary.v1';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
+const clampedBriefField = (maxLen: number) =>
+  z
+    .string()
+    .transform((v) => {
+      const clean = v.trim();
+      return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
+    })
+    .refine((v) => v.length >= 8, 'Briefing field is too short');
+
 const WeeklySummarySchema = z.object({
-  observation: z.string().min(8).max(200),
-  whyItMatters: z.string().min(8).max(200),
-  action: z.string().min(8).max(180),
+  observation: clampedBriefField(220),
+  whyItMatters: clampedBriefField(220),
+  action: clampedBriefField(200),
 });
 
 function buildWeeklySchema(): GeminiSchemaNode {
@@ -112,7 +121,7 @@ export async function generateWeeklyAiSummary(params: {
 
   const result = await generateStructuredJson({
     systemInstruction:
-      'You are Luma, a calm financial analyst. Produce ONE crisp weekly briefing with observation, whyItMatters, and a concrete suggested action using specific numbers. Avoid generic praise.',
+      'You are Luma, a calm financial analyst. Produce ONE crisp weekly briefing with observation, whyItMatters, and a concrete suggested action using ONLY the exact numbers provided below. Never invent or modify figures. Avoid generic praise.',
     responseSchema: buildWeeklySchema(),
     parts: [
       {

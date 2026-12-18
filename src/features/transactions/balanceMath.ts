@@ -22,6 +22,11 @@ export function toEpochMillis(ts: Timestamp | Date | null | undefined): number |
   return null;
 }
 
+export function toDateValue(ts: Timestamp | Date | null | undefined, fallback: Date = new Date()): Date {
+  const ms = toEpochMillis(ts);
+  return ms !== null ? new Date(ms) : fallback;
+}
+
 /**
  * Returns true only when balances have been initialized and the entry was created at or after balancesSetAt.
  */

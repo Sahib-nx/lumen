@@ -2,6 +2,21 @@ import { z } from 'zod';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
+const boundedString = (maxLen: number) =>
+  z.string().transform((val) => {
+    const trimmed = val.trim();
+    return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+  });
+
+const boundedRequiredString = (maxLen: number) =>
+  z
+    .string()
+    .transform((val) => {
+      const trimmed = val.trim();
+      return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+    })
+    .refine((val) => val.length >= 1, 'Expected non-empty text');
+
 export interface GeminiSchemaNode {
   type: 'OBJECT' | 'ARRAY' | 'STRING' | 'NUMBER' | 'INTEGER' | 'BOOLEAN';
   properties?: Record<string, GeminiSchemaNode>;
@@ -14,16 +29,52 @@ export const AiExtractedExpenseSchema = z.object({
   amountMajor: z.number().finite().positive(),
   type: z.enum(['expense', 'income', 'transfer']),
   account: z.enum(['bank', 'cash']).optional(),
-  categoryId: z.string().min(1),
-  merchant: z.string().min(1).max(80),
-  dateIso: z.string().regex(isoDateRegex, 'Expected YYYY-MM-DD date'),
-  note: z.string().max(160),
+  categoryId: boundedRequiredString(48),
+  merchant: boundedRequiredString(80),
+  dateIso: z
+    .string()
+    .transform((v) => v.trim())
+    .refine((v) => isoDateRegex.test(v), 'Expected YYYY-MM-DD date'),
+  note: boundedString(160),
   confidence: z.number().finite().min(0).max(1),
 });
 
 export const MagicLogOutputSchema = z.object({
   items: z.array(AiExtractedExpenseSchema).min(1).max(10),
 });
+
+export const NaturalAiEditCommandSchema = z.object({
+  fromAmountMajor: z.number().finite().positive().optional(),
+  toAmountMajor: z.number().finite().positive().optional(),
+  targetDescription: boundedString(80).optional(),
+  toMerchant: boundedString(80).optional(),
+  toCategoryId: boundedString(48).optional(),
+  toAccount: z.enum(['bank', 'cash']).optional(),
+  toDateIso: z
+    .string()
+    .transform((v) => v.trim())
+    .refine((v) => v === '' || isoDateRegex.test(v), 'Expected YYYY-MM-DD date')
+    .optional(),
+  targetType: z.enum(['expense', 'income', 'transfer']).optional(),
+  useLast: z.boolean().optional(),
+});
+
+export const NaturalAiDeleteCommandSchema = z.object({
+  amountMajor: z.number().finite().positive().optional(),
+  targetDescription: boundedString(80).optional(),
+  targetType: z.enum(['expense', 'income', 'transfer']).optional(),
+  onlyLast: z.boolean().optional(),
+});
+
+export const NaturalAiCommandSchema = z.object({
+  action: z.enum(['create', 'edit', 'delete', 'clarify']),
+  clarificationQuestion: boundedString(220).optional(),
+  items: z.array(AiExtractedExpenseSchema).max(10).optional(),
+  editCommand: NaturalAiEditCommandSchema.optional(),
+  deleteCommand: NaturalAiDeleteCommandSchema.optional(),
+});
+
+export type NaturalAiCommandOutput = z.infer<typeof NaturalAiCommandSchema>;
 
 export const ReceiptLineItemSchema = z.object({
   name: z.string().min(1).max(100),
@@ -77,6 +128,66 @@ export function buildMagicLogGeminiSchema(): GeminiSchemaNode {
             note: { type: 'STRING' },
             confidence: { type: 'NUMBER' },
           },
+        },
+      },
+    },
+  };
+}
+
+export function buildNaturalAiCommandGeminiSchema(): GeminiSchemaNode {
+  return {
+    type: 'OBJECT',
+    required: ['action'],
+    properties: {
+      action: { type: 'STRING', enum: ['create', 'edit', 'delete', 'clarify'] },
+      clarificationQuestion: { type: 'STRING' },
+      items: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          required: [
+            'amountMajor',
+            'type',
+            'account',
+            'categoryId',
+            'merchant',
+            'dateIso',
+            'note',
+            'confidence',
+          ],
+          properties: {
+            amountMajor: { type: 'NUMBER' },
+            type: { type: 'STRING', enum: ['expense', 'income', 'transfer'] },
+            account: { type: 'STRING', enum: ['bank', 'cash'] },
+            categoryId: { type: 'STRING' },
+            merchant: { type: 'STRING' },
+            dateIso: { type: 'STRING' },
+            note: { type: 'STRING' },
+            confidence: { type: 'NUMBER' },
+          },
+        },
+      },
+      editCommand: {
+        type: 'OBJECT',
+        properties: {
+          fromAmountMajor: { type: 'NUMBER' },
+          toAmountMajor: { type: 'NUMBER' },
+          targetDescription: { type: 'STRING' },
+          toMerchant: { type: 'STRING' },
+          toCategoryId: { type: 'STRING' },
+          toAccount: { type: 'STRING', enum: ['bank', 'cash'] },
+          toDateIso: { type: 'STRING' },
+          targetType: { type: 'STRING', enum: ['expense', 'income', 'transfer'] },
+          useLast: { type: 'BOOLEAN' },
+        },
+      },
+      deleteCommand: {
+        type: 'OBJECT',
+        properties: {
+          amountMajor: { type: 'NUMBER' },
+          targetDescription: { type: 'STRING' },
+          targetType: { type: 'STRING', enum: ['expense', 'income', 'transfer'] },
+          onlyLast: { type: 'BOOLEAN' },
         },
       },
     },

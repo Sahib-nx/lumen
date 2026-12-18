@@ -104,6 +104,7 @@ export function isNonRetryableAiError(error: unknown): boolean {
       error.kind === 'quota' ||
       error.kind === 'missing_key' ||
       error.kind === 'invalid_key' ||
+      error.kind === 'unavailable' ||
       error.kind === 'offline'
     );
   }

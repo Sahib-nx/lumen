@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as Updates from 'expo-updates';
-import { Info, RefreshCw, RotateCw } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, Info, RefreshCw, RotateCw } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton, type AppButtonState, Card } from '@/components';
@@ -14,38 +14,90 @@ import { useTheme } from '@/theme';
 
 export function AboutUpdateCard() {
   const { theme } = useTheme();
-  const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
+  const checking = useUpdaterStore((s) => s.checking);
+  const checkOutcome = useUpdaterStore((s) => s.checkOutcome);
+  const status = useUpdaterStore((s) => s.status);
+  const manifest = useUpdaterStore((s) => s.manifest);
   const errorMessage = useUpdaterStore((s) => s.errorMessage);
+  const apkErrorMessage = useUpdaterStore((s) => s.apkErrorMessage);
+  const otaErrorMessage = useUpdaterStore((s) => s.otaErrorMessage);
+  const offlineNotice = useUpdaterStore((s) => s.offlineNotice);
   const otaReadyToReload = useUpdaterStore((s) => s.otaReadyToReload);
+  const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
+  const cancelUpdateCheck = useUpdaterStore((s) => s.cancelUpdateCheck);
   const installed = getInstalledVersionInfo();
-  const [btnState, setBtnState] = useState<AppButtonState>('idle');
+  const mountedRef = useRef(true);
+  const userInitiatedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (userInitiatedRef.current) {
+        cancelUpdateCheck();
+      }
+    };
+  }, [cancelUpdateCheck]);
 
   const handleCheck = async () => {
-    setBtnState('loading');
+    userInitiatedRef.current = true;
     const result = await checkForUpdates({ force: true });
+    userInitiatedRef.current = false;
+    if (!mountedRef.current) return;
+
     const state = useUpdaterStore.getState();
+    if (state.checkOutcome === 'idle') {
+      return;
+    }
     if (state.offlineNotice) {
-      setBtnState('idle');
       showToast({ message: state.offlineNotice, variant: 'info' });
       return;
     }
     if (state.errorMessage) {
-      setBtnState('error');
       showToast({ message: state.errorMessage, variant: 'warning' });
-    } else if (state.otaReadyToReload) {
-      setBtnState('success');
+      return;
+    }
+    if (state.otaReadyToReload) {
       showToast({
         message: 'A quick update was downloaded — restart Lumen to apply it.',
         variant: 'success',
       });
-    } else if (result === 'up_to_date') {
-      setBtnState('success');
-      showToast({ message: `Lumen v${installed.version} is up to date`, variant: 'success' });
-    } else {
-      setBtnState('idle');
+      return;
     }
-    setTimeout(() => setBtnState('idle'), 1100);
+    if (result === 'up_to_date') {
+      showToast({ message: `Lumen v${installed.version} is up to date`, variant: 'success' });
+    } else if (state.manifest) {
+      showToast({
+        message: `Lumen v${state.manifest.version} is available to download`,
+        variant: 'info',
+      });
+    }
   };
+
+  const hasError = Boolean(errorMessage);
+  const btnState: AppButtonState = checking
+    ? 'loading'
+    : hasError
+      ? 'error'
+      : checkOutcome === 'up_to_date'
+        ? 'success'
+        : 'idle';
+
+  const buttonLabel = hasError || offlineNotice ? 'Retry update check' : 'Check for updates';
+
+  const statusText = checking
+    ? 'Checking GitHub Releases and Expo OTA…'
+    : offlineNotice
+      ? offlineNotice
+      : hasError
+        ? errorMessage
+        : otaReadyToReload
+          ? 'OTA update downloaded. Restart Lumen to apply it.'
+          : checkOutcome === 'apk_available' && manifest
+            ? `Update v${manifest.version} (${status === 'forced_update' ? 'required' : 'available'}) ready in prompt.`
+            : checkOutcome === 'up_to_date'
+              ? `No update available · Lumen v${installed.version} is up to date.`
+              : null;
 
   return (
     <Card>
@@ -73,13 +125,62 @@ export function AboutUpdateCard() {
         {Updates.isEnabled && Updates.channel ? ` · ${Updates.channel}` : ''}
       </Text>
 
+      {statusText ? (
+        <View
+          style={[
+            styles.statusBox,
+            {
+              backgroundColor: hasError
+                ? theme.colors.coralSoft
+                : theme.colors.surfaceSecondary,
+              borderColor: hasError ? theme.colors.coral : theme.colors.border,
+            },
+          ]}
+        >
+          {hasError ? (
+            <AlertCircle color={theme.colors.coral} size={16} strokeWidth={1.75} />
+          ) : checkOutcome === 'up_to_date' || otaReadyToReload ? (
+            <CheckCircle2 color={theme.colors.primary} size={16} strokeWidth={1.75} />
+          ) : null}
+          <View style={styles.statusCopyWrap}>
+            <Text
+              maxFontSizeMultiplier={2}
+              style={[
+                styles.statusText,
+                {
+                  color: hasError ? theme.colors.coral : theme.colors.textPrimary,
+                  fontFamily: theme.fontFamilies.uiMedium,
+                },
+              ]}
+            >
+              {statusText}
+            </Text>
+            {apkErrorMessage && otaErrorMessage ? null : hasError ? (
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.statusSubText,
+                  { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
+                ]}
+              >
+                {apkErrorMessage
+                  ? Updates.isEnabled
+                    ? 'Expo OTA check completed separately.'
+                    : 'OTA updates disabled on this build.'
+                  : 'GitHub Releases APK check succeeded.'}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
       <View style={styles.actions}>
         <AppButton
-          accessibilityLabel="Check for app updates"
-          errorMessage={btnState === 'error' ? (errorMessage ?? undefined) : undefined}
+          accessibilityLabel={buttonLabel}
+          disabled={checking}
           fullWidth
           icon={<RefreshCw color={theme.colors.textPrimary} size={16} strokeWidth={1.75} />}
-          label="Check for updates"
+          label={buttonLabel}
           onPress={() => void handleCheck()}
           state={btnState}
           successLabel="Up to date"
@@ -104,5 +205,17 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
   title: { fontSize: 16 },
   versionLine: { fontSize: 13, marginBottom: 12, fontVariant: ['tabular-nums'] },
+  statusBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+  },
+  statusCopyWrap: { flex: 1, gap: 2 },
+  statusText: { fontSize: 13, lineHeight: 18 },
+  statusSubText: { fontSize: 12, lineHeight: 16 },
   actions: { gap: 10 },
 });

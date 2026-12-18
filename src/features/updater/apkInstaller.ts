@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import { File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 
@@ -6,8 +7,26 @@ import { appStorage } from '@/lib/storage';
 const APK_FILENAME = 'lumen-update.apk';
 const PENDING_APK_VERSION_KEY = 'lumen.updater.pending_apk_version_code.v1';
 const MIN_VALID_APK_BYTES = 1_000_000;
+const APK_IDLE_TIMEOUT_MS = 45_000;
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 const FLAG_ACTIVITY_NEW_TASK = 268435456;
+
+export type ApkDownloadErrorKind =
+  | 'invalid_url'
+  | 'offline'
+  | 'timeout'
+  | 'size_mismatch'
+  | 'interrupted';
+
+export class ApkDownloadError extends Error {
+  readonly kind: ApkDownloadErrorKind;
+
+  constructor(kind: ApkDownloadErrorKind, message: string) {
+    super(message);
+    this.name = 'ApkDownloadError';
+    this.kind = kind;
+  }
+}
 
 function getTargetApkFile(): File {
   return new File(Paths.cache, APK_FILENAME);
@@ -39,7 +58,15 @@ export async function downloadApkWithProgress(params: {
   onProgress: (ratio: number) => void;
 }): Promise<File> {
   if (!params.apkUrl.startsWith('https://')) {
-    throw new Error('APK download URL must use HTTPS.');
+    throw new ApkDownloadError('invalid_url', 'APK download URL must use HTTPS.');
+  }
+
+  const net = await NetInfo.fetch();
+  if (net.isConnected === false || net.isInternetReachable === false) {
+    throw new ApkDownloadError(
+      'offline',
+      "You're offline. Reconnect to download the APK update."
+    );
   }
 
   const destination = getTargetApkFile();
@@ -47,9 +74,12 @@ export async function downloadApkWithProgress(params: {
     destination.delete();
   }
   let expectedBytes = 0;
+  let lastProgressAt = Date.now();
+  let stallTimer: ReturnType<typeof setInterval> | undefined;
 
   const task = File.createDownloadTask(params.apkUrl, destination, {
     onProgress: ({ bytesWritten, totalBytes }) => {
+      lastProgressAt = Date.now();
       if (totalBytes > 0) {
         expectedBytes = totalBytes;
         params.onProgress(Math.max(0, Math.min(1, bytesWritten / totalBytes)));
@@ -57,9 +87,39 @@ export async function downloadApkWithProgress(params: {
     },
   });
 
-  const downloaded = await task.downloadAsync();
+  const stallPromise = new Promise<never>((_, reject) => {
+    stallTimer = setInterval(() => {
+      if (Date.now() - lastProgressAt >= APK_IDLE_TIMEOUT_MS) {
+        void Promise.resolve(
+          (task as { cancelAsync?: () => Promise<void> }).cancelAsync?.()
+        ).catch(() => {});
+        reject(
+          new ApkDownloadError(
+            'timeout',
+            'APK download stalled before completing. Tap Update now to retry.'
+          )
+        );
+      }
+    }, 1000);
+  });
+
+  let downloaded: File | null;
+  try {
+    downloaded = await Promise.race([task.downloadAsync(), stallPromise]);
+  } catch (error: unknown) {
+    if (error instanceof ApkDownloadError) {
+      throw error;
+    }
+    const msg = error instanceof Error ? error.message : 'APK download failed.';
+    throw new ApkDownloadError('interrupted', `APK download failed (${msg}).`);
+  } finally {
+    if (stallTimer) {
+      clearInterval(stallTimer);
+    }
+  }
+
   if (!downloaded) {
-    throw new Error('Download was paused or interrupted.');
+    throw new ApkDownloadError('interrupted', 'APK download was interrupted. Please retry.');
   }
 
   const actualSize = downloaded.size;
@@ -71,7 +131,10 @@ export async function downloadApkWithProgress(params: {
     } catch {
       // Ignore cleanup failure
     }
-    throw new Error('Downloaded APK size check failed. Please retry.');
+    throw new ApkDownloadError(
+      'size_mismatch',
+      'Downloaded APK was incomplete or corrupted. Please retry.'
+    );
   }
 
   appStorage.setString(PENDING_APK_VERSION_KEY, String(params.targetVersionCode));

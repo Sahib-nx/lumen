@@ -23,9 +23,13 @@ import {
   saveGeminiApiKey,
   setCachedAiValue,
   setSelectedGeminiModel,
+  streamAiText,
+  testGeminiApiKey,
+  testSavedGeminiKey,
   useAiQueueStore,
   useGeminiKeyStore,
 } from '@/lib/ai';
+import { extractVisibleTextFromParts, parseGeminiSseBuffer } from '@/lib/ai/sseStream';
 import { TimeoutError } from '@/lib/utils/network';
 import type { Budget, Category, Goal, MonthlySummary, UserProfile } from '@/types/finance';
 
@@ -196,5 +200,95 @@ describe('Phase 4.1 BYOK Gemini, quota, keyStore, memory, offline queue, and coa
     });
     expect(ctx.userName).toBe('Sahib');
     expect(ctx.topMerchants[0]).toEqual({ merchant: 'Swiggy', spent: 1200, count: 1 });
+  });
+
+  test('ignores Gemini thinking parts (thought: true), strips JSON fences, and aligns key test with structured pipeline', async () => {
+    await saveGeminiApiKey('AIzaSyThinkTest5678');
+
+    const seenBodies: Record<string, unknown>[] = [];
+    globalThis.fetch = jest.fn(async (_url: string, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'Internal chain of thought that must be excluded' },
+                  {
+                    text: '```json\n{"status":"ok"}\n```',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    await testSavedGeminiKey();
+    await testGeminiApiKey('AIzaSyThinkTest5678');
+    expect(seenBodies).toHaveLength(2);
+    expect(seenBodies[0]?.systemInstruction).toBeDefined();
+    expect((seenBodies[0]?.generationConfig as Record<string, unknown>)?.responseSchema).toBeDefined();
+
+    // Verify extractVisibleTextFromParts & SSE buffer also filter out thought parts cleanly
+    expect(
+      extractVisibleTextFromParts([
+        { thought: true, text: 'Hidden reasoning' },
+        { text: 'Visible answer' },
+      ])
+    ).toBe('Visible answer');
+
+    const ssePayload = [
+      'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Thinking..."},{"text":"Hello "}]}}]}\r',
+      '',
+      'data: {"candidates":[{"content":{"parts":[{"text":"Sahib."}]}}]}\r',
+    ].join('\n');
+    expect(parseGeminiSseBuffer(ssePayload)).toBe('Hello Sahib.');
+  });
+
+  test('streamAiText falls back to generateContent when XHR SSE transport fails', async () => {
+    await saveGeminiApiKey('AIzaSyFallbackTest9012');
+
+    const OriginalXhr = globalThis.XMLHttpRequest;
+    class FailingXhr {
+      status = 0;
+      responseText = '';
+      timeout = 0;
+      onprogress: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      ontimeout: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      open() {}
+      setRequestHeader() {}
+      abort() {}
+      send() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    }
+    globalThis.XMLHttpRequest = FailingXhr as unknown as typeof XMLHttpRequest;
+    globalThis.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'Fallback coach answer' }] } }],
+      }),
+    })) as unknown as typeof fetch;
+
+    const chunks: string[] = [];
+    try {
+      const reply = await streamAiText({
+        systemInstruction: 'Coach instructions',
+        prompt: 'How am I doing?',
+        onChunk: (txt) => chunks.push(txt),
+      });
+      expect(reply).toBe('Fallback coach answer');
+      expect(chunks).toEqual(['Fallback coach answer']);
+    } finally {
+      globalThis.XMLHttpRequest = OriginalXhr;
+    }
   });
 });

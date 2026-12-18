@@ -75,7 +75,10 @@ function ConnectGeminiContent() {
     try {
       await testGeminiApiKey(trimmed);
       setTestState('success');
-      setTestFeedback({ ok: true, text: 'Key verified! Gemini responded cleanly.' });
+      setTestFeedback({
+        ok: true,
+        text: 'Key verified with Luma AI! Tap Save below to store it encrypted on this device.',
+      });
     } catch (error: unknown) {
       setTestState('error');
       setTestFeedback({
