@@ -134,16 +134,16 @@ export function tryParseLocalLearnedExpense(
 function buildMagicLogSystemPrompt(categories: readonly Category[], todayIso: string): string {
   const categoryList = categories.map((c) => `- "${c.id}": ${c.name} ${c.emoji}`).join('\n');
   return [
-    'You are Lumen, a crisp expense parser for English and Hinglish financial notes.',
-    `Today local date is ${todayIso}. Resolve relative words ("today", "aaj", "yesterday", "kal") accurately.`,
+    'You are Lumen, a crisp expense parser for English, Hindi (Devanagari or Romanized), and Hinglish financial notes and natural Indian speech.',
+    `Today local date is ${todayIso}. Resolve relative words ("today", "aaj", "आज", "yesterday", "kal", "कल") accurately.`,
+    'Understand Indian number phrases like "50k" -> 50000, "2.5k" -> 2500, "sau" -> 100, "dedh sau" -> 150, "dhai sau" -> 250, "hazar" -> 1000.',
     'Split multi-expense inputs into separate items in the items array.',
-    'Expand shorthand like "50k" -> 50000, "2.5k" -> 2500.',
     'Use ONLY one of these categoryId values (or "transfer" for transfers):',
     categoryList,
-    'If the input clearly indicates incoming money (salary, refund, cashback, received, got, mila), set type="income" and categoryId="income" if available.',
-    'If the input indicates withdrawing money (e.g. "withdrew", "ATM withdrawal", "moved to cash"), set type="transfer", account="bank" (meaning Bank -> Cash), categoryId="transfer", and merchant="Bank → Cash".',
+    'If the input clearly indicates incoming money (salary, refund, cashback, received, got, mila, aaya, मिले), set type="income" and categoryId="income" if available.',
+    'If the input indicates withdrawing money (e.g. "withdrew", "ATM withdrawal", "moved to cash", "nikala"), set type="transfer", account="bank" (meaning Bank -> Cash), categoryId="transfer", and merchant="Bank → Cash".',
     'If the input indicates depositing cash to bank, set type="transfer", account="cash" (meaning Cash -> Bank), categoryId="transfer", and merchant="Cash → Bank".',
-    'For expense or income items, set account="cash" when "cash" is mentioned; otherwise default account="bank" (UPI, GPay, PhonePe, Paytm, card, bank count as "bank").',
+    'For expense or income items, set account="cash" when "cash" or "nakad" is mentioned; otherwise default account="bank" (UPI, GPay, PhonePe, Paytm, card, bank count as "bank").',
     'Keep merchant short and clean (e.g. "Biryani", "Blue Tokai", "Uber"). Put brief context in note.',
   ].join('\n');
 }

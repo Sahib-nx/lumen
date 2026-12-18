@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useRouter } from 'expo-router';
-import { ArrowUp, Camera, Mic, Sparkles } from 'lucide-react-native';
+import { ArrowUp, Camera, Mic, Sparkles, Square } from 'lucide-react-native';
 
 import { PressableScale } from '@/components';
 import { MagicLogPreviewSheet } from '@/features/ai-log/MagicLogPreviewSheet';
@@ -45,6 +45,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
   const [errorBanner, setErrorBanner] = useState<{ message: string; lastText: string } | null>(null);
   const [previewItems, setPreviewItems] = useState<AiExtractedExpense[]>([]);
   const [previewSource, setPreviewSource] = useState<'text' | 'voice'>('text');
+  const [previewTranscript, setPreviewTranscript] = useState<string | undefined>(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
 
@@ -75,9 +76,10 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
       const localShortcut = tryParseLocalLearnedExpense(trimmed, categories);
       if (localShortcut) {
         void hapticSuccess();
-        setInputText('');
+        setErrorBanner(null);
         setActiveQueueId(null);
         setPreviewSource(source);
+        setPreviewTranscript(source === 'voice' ? trimmed : undefined);
         setPreviewItems([localShortcut]);
         setPreviewOpen(true);
         return;
@@ -89,7 +91,10 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         setInputText('');
         setErrorBanner(null);
         void hapticLight();
-        showToast({ message: 'Offline — queued for Luma and will parse once reconnected.', variant: 'info' });
+        showToast({
+          message: 'Offline — queued for Luma and will parse once reconnected.',
+          variant: 'info',
+        });
         return;
       }
 
@@ -98,9 +103,9 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
       try {
         const items = await parseMagicLog(trimmed, categories);
         void hapticSuccess();
-        setInputText('');
         setActiveQueueId(null);
         setPreviewSource(source);
+        setPreviewTranscript(source === 'voice' ? trimmed : undefined);
         setPreviewItems(items);
         setPreviewOpen(true);
       } catch (error: unknown) {
@@ -108,7 +113,10 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         if (aiErr.kind === 'offline') {
           useAiQueueStore.getState().enqueue(trimmed, source);
           setInputText('');
-          showToast({ message: 'Offline — queued for Luma and will parse once reconnected.', variant: 'info' });
+          showToast({
+            message: 'Offline — queued for Luma and will parse once reconnected.',
+            variant: 'info',
+          });
         } else {
           void hapticError();
           setErrorBanner({ message: aiErr.message, lastText: trimmed });
@@ -120,17 +128,34 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
     [busy, categories, netInfo.isConnected, netInfo.isInternetReachable]
   );
 
-  const { listening, transcript, volumeNormalized, startListening, stopListening } = useVoiceLog({
+  const {
+    listening,
+    stopping,
+    transcript,
+    volumeNormalized,
+    locale,
+    setLocale,
+    toggleListening,
+  } = useVoiceLog({
     onFinalTranscript: (finalText) => {
       setInputText(finalText);
       void submitNaturalLog(finalText, 'voice');
     },
   });
 
+  const handleReparseFromPreview = useCallback(
+    async (editedText: string) => {
+      setInputText(editedText);
+      await submitNaturalLog(editedText, 'voice');
+    },
+    [submitNaturalLog]
+  );
+
   const handleOpenReadyQueue = useCallback(() => {
     if (!readyEntry?.items) return;
     setActiveQueueId(readyEntry.id);
     setPreviewSource(readyEntry.source);
+    setPreviewTranscript(readyEntry.source === 'voice' ? readyEntry.text : undefined);
     setPreviewItems(readyEntry.items);
     setPreviewOpen(true);
   }, [readyEntry]);
@@ -148,6 +173,8 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
     return <GeminiPrivacyNoticeCard title="Before using Gemini AI" />;
   }
 
+  const isRecording = listening || stopping;
+
   return (
     <View style={styles.wrap}>
       <View
@@ -155,7 +182,7 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
           styles.bar,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: listening ? theme.colors.primary : theme.colors.border,
+            borderColor: isRecording ? theme.colors.primary : theme.colors.border,
           },
           !theme.isDark ? theme.shadows.subtleCard : undefined,
         ]}
@@ -164,33 +191,73 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
           <Sparkles size={14} color="#14302E" strokeWidth={2} />
         </View>
 
-        {listening ? (
+        {isRecording ? (
           <View style={styles.voiceBox}>
             <VoiceWaveform active={listening} volumeNormalized={volumeNormalized} />
-            <Text numberOfLines={1} style={[styles.voiceHint, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
-              {transcript || 'Listening… release to log'}
+            <Text
+              numberOfLines={3}
+              style={[
+                styles.voiceHint,
+                { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiMedium },
+              ]}
+            >
+              {stopping
+                ? transcript || 'Finishing transcription…'
+                : transcript || 'Listening… tap mic again to stop'}
             </Text>
           </View>
         ) : (
           <TextInput
             accessibilityLabel="Magic log input"
             editable={!busy}
+            multiline
             onChangeText={setInputText}
             onSubmitEditing={() => void submitNaturalLog(inputText, 'text')}
             placeholder={`Log: “Chai ${currency.symbol}180 cash”`}
             placeholderTextColor={theme.colors.textSecondary}
             returnKeyType="send"
-            style={[styles.input, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular }]}
+            style={[
+              styles.input,
+              { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular },
+            ]}
             value={inputText}
           />
         )}
+
+        {!isRecording && !busy ? (
+          <PressableScale
+            accessibilityLabel={`Voice language ${locale === 'hi-IN' ? 'Hindi' : 'English and Hinglish'}. Tap to switch`}
+            haptic="selection"
+            onPress={() => setLocale(locale === 'en-IN' ? 'hi-IN' : 'en-IN')}
+            style={[
+              styles.langBadge,
+              {
+                backgroundColor: theme.colors.surfaceSecondary,
+                borderColor: theme.colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.langBadgeText,
+                { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiSemiBold },
+              ]}
+            >
+              {locale === 'hi-IN' ? 'HI' : 'EN'}
+            </Text>
+          </PressableScale>
+        ) : null}
 
         {busy ? (
           <View style={styles.iconBtn}>
             <ActivityIndicator color={theme.colors.primary} size="small" />
           </View>
-        ) : inputText.trim().length > 0 && !listening ? (
-          <PressableScale accessibilityLabel="Parse expense with AI" onPress={() => void submitNaturalLog(inputText, 'text')} style={styles.sendTouch}>
+        ) : inputText.trim().length > 0 && !isRecording ? (
+          <PressableScale
+            accessibilityLabel="Parse expense with AI"
+            onPress={() => void submitNaturalLog(inputText, 'text')}
+            style={styles.sendTouch}
+          >
             <View style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
               <ArrowUp size={17} color={theme.colors.onPrimary} strokeWidth={2.2} />
             </View>
@@ -198,19 +265,36 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         ) : null}
 
         <PressableScale
-          accessibilityLabel="Hold to speak expense"
+          accessibilityLabel={isRecording ? 'Stop voice recording' : 'Tap to speak expense'}
+          accessibilityState={{ selected: isRecording }}
+          disabled={busy || stopping}
           haptic="selection"
-          onPressIn={() => void startListening()}
-          onPressOut={stopListening}
+          onPress={() => void toggleListening()}
           style={[
             styles.iconBtn,
-            listening ? { backgroundColor: theme.colors.primarySoft, borderRadius: 10 } : undefined,
+            isRecording
+              ? { backgroundColor: theme.colors.primarySoft, borderRadius: 12 }
+              : undefined,
           ]}
         >
-          <Mic size={18} color={listening ? theme.colors.primary : theme.colors.textSecondary} strokeWidth={1.75} />
+          {isRecording ? (
+            <Square
+              size={16}
+              color={theme.colors.primary}
+              fill={theme.colors.primary}
+              strokeWidth={2}
+            />
+          ) : (
+            <Mic size={18} color={theme.colors.textSecondary} strokeWidth={1.75} />
+          )}
         </PressableScale>
 
-        <PressableScale accessibilityLabel="Scan receipt photo" onPress={onPressScan} style={styles.iconBtn}>
+        <PressableScale
+          accessibilityLabel="Scan receipt photo"
+          disabled={isRecording}
+          onPress={onPressScan}
+          style={styles.iconBtn}
+        >
           <Camera size={18} color={theme.colors.textSecondary} strokeWidth={1.75} />
         </PressableScale>
       </View>
@@ -228,12 +312,16 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
         currency={currency}
         items={previewItems}
         onClose={() => setPreviewOpen(false)}
+        onReparseTranscript={handleReparseFromPreview}
         onSaved={() => {
+          setInputText('');
+          setPreviewTranscript(undefined);
           if (activeQueueId) {
             useAiQueueStore.getState().removeEntry(activeQueueId);
             setActiveQueueId(null);
           }
         }}
+        rawTranscript={previewTranscript}
         source={previewSource}
         visible={previewOpen}
       />
@@ -243,12 +331,32 @@ export function AiQuickLogBar({ categories, currency, onPressScan }: AiQuickLogB
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
-  bar: { minHeight: 54, borderWidth: 1, borderRadius: 14, paddingLeft: 12, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bar: {
+    minHeight: 54,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   aiSparkBadge: { width: 26, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, minHeight: 48, fontSize: 14, paddingVertical: 8 },
-  voiceBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, gap: 2 },
-  voiceHint: { fontSize: 12 },
-  iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  sendTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minHeight: 44, maxHeight: 110, fontSize: 14, paddingVertical: 8 },
+  voiceBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, gap: 4 },
+  voiceHint: { fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  langBadge: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    minHeight: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langBadgeText: { fontSize: 11 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sendTouch: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   sendBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

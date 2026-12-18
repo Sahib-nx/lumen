@@ -17,6 +17,7 @@ import {
 } from '@/components';
 import { useAuthStore } from '@/features/auth/authStore';
 import { useBudgets } from '@/features/budgets/api';
+import { useThirtyDayBudget } from '@/features/budgets/useThirtyDayBudget';
 import { useCategories } from '@/features/categories/api';
 import { AccountBalancesCard } from '@/features/home/AccountBalancesCard';
 import { AiQuickLogBar } from '@/features/home/AiQuickLogBar';
@@ -49,7 +50,6 @@ import { TransactionRow } from '@/features/transactions/TransactionRow';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
   getMonthKey,
-  getRemainingDaysInMonth,
   getTimeOfDayGreeting,
   shiftMonthKey,
 } from '@/lib/utils/date';
@@ -73,6 +73,11 @@ function HomeTabContent() {
   const { categories } = useCategories();
   const { items: recurringItems } = useRecurringItems();
   const { transactions, loading: txLoading } = useTransactions({ month: currentMonth, pageSize: 5 });
+  const {
+    metrics: budgetMetrics,
+    loading: budgetLoading,
+    hasPendingWrites: cycleSyncing,
+  } = useThirtyDayBudget({ profile, profileLoading, budgets });
   const queuedScreenshots = usePendingShareStore((state) => state.queuedScreenshots);
   const readyScreenshot = queuedScreenshots.find((q) => q.status === 'ready');
   const pendingScreenshotCount = queuedScreenshots.filter((q) => q.status === 'pending').length;
@@ -112,10 +117,9 @@ function HomeTabContent() {
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
   const streakSnapshot = useStreakStore((state) => state.snapshot);
   const activeStreak = getActiveStreakCount(streakSnapshot);
-  const overallBudget = budgets.find((item) => item.categoryId === 'overall');
-  const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
-  const spentMinor = summary.totalSpent;
-  const daysLeft = useMemo(() => getRemainingDaysInMonth(), []);
+  const budgetMinor = budgetMetrics.monthlyBudgetMinor;
+  const spentMinor = budgetMetrics.cycleSpentMinor;
+  const daysLeft = budgetMetrics.cycle.daysRemaining;
   const dueRecurring = useMemo(
     () => recurringItems.filter((item) => isRecurringDue(item)),
     [recurringItems]
@@ -135,7 +139,6 @@ function HomeTabContent() {
       }),
     [budgetMinor, currency.minorMultiplier, daysLeft, spentMinor, unpaidBillsMinor]
   );
-  const progress = budgetMinor > 0 ? spentMinor / budgetMinor : 0;
   const greeting = getTimeOfDayGreeting(profile?.name?.split(' ')[0] ?? 'there');
   const recentRows = transactions.slice(0, 5);
 
@@ -165,7 +168,7 @@ function HomeTabContent() {
                 </Text>
               </View>
             ) : null}
-            <SyncingDot visible={profileSyncing || summarySyncing} />
+            <SyncingDot visible={profileSyncing || summarySyncing || cycleSyncing} />
           </View>
         }
         subtitle={greeting}
@@ -179,15 +182,11 @@ function HomeTabContent() {
       >
         <HomeHeroCard
           billsExceedRemaining={safeMetrics.billsExceedRemaining}
-          budgetMinor={budgetMinor}
+          budgetMetrics={budgetMetrics}
           currency={currency}
-          daysLeft={daysLeft}
-          incomeMinor={summary.totalIncome}
-          loading={profileLoading || summaryLoading}
-          progress={progress}
-          safeDailyMajor={safeMetrics.safeDailyMajor}
+          incomeMinor={budgetMetrics.cycleIncomeMinor}
+          loading={budgetLoading}
           shortfallMinor={safeMetrics.shortfallMinor}
-          spentMinor={spentMinor}
           unpaidBillsMinor={unpaidBillsMinor}
         />
 
@@ -384,7 +383,7 @@ function HomeTabContent() {
           </PressableScale>
         </View>
 
-        {!summaryLoading ? (
+        {!budgetLoading ? (
           <LumaInsightStrip
             budgetMinor={budgetMinor}
             budgets={budgets}

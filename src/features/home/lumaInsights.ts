@@ -16,10 +16,11 @@ export function buildLumaInsights(params: {
   currency: CurrencyMeta;
   budgetMinor: number;
   now?: Date;
+  daysLeftInCycle?: number;
 }): LumaInsightItem[] {
   const { currentSummary, prevSummary, categories, currency, budgetMinor } = params;
   const now = params.now ?? new Date();
-  const daysLeft = getRemainingDaysInMonth(now);
+  const daysLeft = params.daysLeftInCycle ?? getRemainingDaysInMonth(now);
   const insights: LumaInsightItem[] = [];
 
   if (currentSummary.totalSpent <= 0) {

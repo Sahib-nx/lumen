@@ -48,18 +48,29 @@ function applyAndroidSigningConfig(buildGradleContents) {
   return `${buildGradleContents.trimEnd()}\n${SIGNING_GRADLE_SNIPPET}`;
 }
 
+function upsertGradleProperty(properties, key, value) {
+  const existing = properties.find((item) => item.type === 'property' && item.key === key);
+  if (existing && existing.type === 'property') {
+    existing.value = value;
+    return properties;
+  }
+  return [...properties, { type: 'property', key, value }];
+}
+
 /**
  * Updates org.gradle.jvmargs in gradle.properties so R8 release builds have enough Metaspace.
  */
 function applyGradleJvmArgs(properties) {
-  const existing = properties.find(
-    (item) => item.type === 'property' && item.key === 'org.gradle.jvmargs'
-  );
-  if (existing && existing.type === 'property') {
-    existing.value = GRADLE_JVM_ARGS;
-    return properties;
-  }
-  return [...properties, { type: 'property', key: 'org.gradle.jvmargs', value: GRADLE_JVM_ARGS }];
+  return upsertGradleProperty(properties, 'org.gradle.jvmargs', GRADLE_JVM_ARGS);
+}
+
+/**
+ * Enables Gradle local build caching and parallel execution for faster CI & local rebuilds.
+ */
+function applyGradlePerformanceProps(properties) {
+  let next = upsertGradleProperty(properties, 'org.gradle.caching', 'true');
+  next = upsertGradleProperty(next, 'org.gradle.parallel', 'true');
+  return next;
 }
 
 /**
@@ -80,6 +91,7 @@ const withAndroidSigning = (config) => {
 
   return withGradleProperties(withSigningGradle, (modConfig) => {
     modConfig.modResults = applyGradleJvmArgs(modConfig.modResults);
+    modConfig.modResults = applyGradlePerformanceProps(modConfig.modResults);
     return modConfig;
   });
 };
@@ -87,4 +99,5 @@ const withAndroidSigning = (config) => {
 module.exports = withAndroidSigning;
 module.exports.applyAndroidSigningConfig = applyAndroidSigningConfig;
 module.exports.applyGradleJvmArgs = applyGradleJvmArgs;
+module.exports.applyGradlePerformanceProps = applyGradlePerformanceProps;
 module.exports.withAndroidSigning = withAndroidSigning;

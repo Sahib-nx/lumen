@@ -14,14 +14,17 @@ import {
   TextField,
 } from '@/components';
 import { setCategoryBudget, useBudgets } from '@/features/budgets/api';
+import { formatShortDayKey } from '@/features/budgets/budgetMath';
+import { useThirtyDayBudget } from '@/features/budgets/useThirtyDayBudget';
 import { useCategories } from '@/features/categories/api';
-import { useProfile } from '@/features/profile/api';
+import { saveBudgetCycleStartKey, useProfile } from '@/features/profile/api';
 import { useSummary } from '@/features/transactions/api';
 import { showToast } from '@/lib/toastStore';
 import {
   formatCurrencyAmount,
   formatMonthLabel,
   fromMinorUnits,
+  getDayKey,
   getMonthKey,
   toMinorUnits,
 } from '@/lib/utils/date';
@@ -32,10 +35,15 @@ function BudgetsScreenContent() {
   const { theme } = useTheme();
   const router = useRouter();
   const month = useMemo(() => getMonthKey(), []);
-  const { profile } = useProfile();
+  const { profile, loading: profileLoading } = useProfile();
   const { categories } = useCategories();
   const { budgets } = useBudgets(month);
   const { summary } = useSummary(month);
+  const { metrics: thirtyDayMetrics } = useThirtyDayBudget({
+    profile,
+    profileLoading,
+    budgets,
+  });
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
 
   const [editingTarget, setEditingTarget] = useState<{ id: string; label: string } | null>(null);
@@ -79,6 +87,14 @@ function BudgetsScreenContent() {
   }, [currency.minorMultiplier, editingTarget, limitText, month]);
 
   const overallBudget = budgets.find((b) => b.categoryId === 'overall');
+  const activeOverallLimit =
+    overallBudget?.limit ?? profile?.monthlyBudgetLimit ?? thirtyDayMetrics.monthlyBudgetMinor;
+
+  const handleRestartCycleToday = useCallback(() => {
+    const todayKey = getDayKey();
+    saveBudgetCycleStartKey(todayKey);
+    showToast({ message: 'Started a fresh 30-day cycle from today', variant: 'success' });
+  }, []);
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.bg }]}>
@@ -97,19 +113,33 @@ function BudgetsScreenContent() {
           <Card variant="default">
             <View style={styles.budgetHeader}>
               <Text style={[styles.catTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
-                Overall Monthly Budget
+                Overall 30-Day Budget
               </Text>
               <Text style={[styles.limitVal, { color: theme.colors.primary, fontFamily: theme.fontFamilies.uiBold }]}>
-                {overallBudget
-                  ? formatCurrencyAmount(overallBudget.limit, currency.symbol, currency.minorMultiplier)
+                {activeOverallLimit > 0
+                  ? formatCurrencyAmount(activeOverallLimit, currency.symbol, currency.minorMultiplier)
                   : 'Not set'}
               </Text>
             </View>
             <Text style={[styles.spentSub, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular }]}>
-              {formatCurrencyAmount(summary.totalSpent, currency.symbol, currency.minorMultiplier)} spent so far
+              {formatCurrencyAmount(thirtyDayMetrics.cycleSpentMinor, currency.symbol, currency.minorMultiplier)} spent · Cycle {formatShortDayKey(thirtyDayMetrics.cycle.startKey)} – {formatShortDayKey(thirtyDayMetrics.cycle.inclusiveEndKey)} (Day {thirtyDayMetrics.cycle.dayNumber}/30)
             </Text>
+            {activeOverallLimit > 0 ? (
+              <Text style={[styles.spentSub, { color: theme.colors.primary, fontFamily: theme.fontFamilies.uiMedium }]}>
+                Base daily allowance: {formatCurrencyAmount(thirtyDayMetrics.baseDailyAllowanceMinor, currency.symbol, currency.minorMultiplier)}/day · Available today: {formatCurrencyAmount(thirtyDayMetrics.todayAvailableMinor, currency.symbol, currency.minorMultiplier)}
+              </Text>
+            ) : null}
           </Card>
         </PressableScale>
+
+        {thirtyDayMetrics.cycle.dayNumber > 1 ? (
+          <AppButton
+            fullWidth
+            label="Restart 30-day cycle from today"
+            onPress={handleRestartCycleToday}
+            variant="secondary"
+          />
+        ) : null}
 
         {categories
           .filter((cat) => cat.id !== 'income')

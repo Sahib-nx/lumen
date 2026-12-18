@@ -13,6 +13,7 @@ import {
   TextField,
 } from '@/components';
 import { useBudgets } from '@/features/budgets/api';
+import { useThirtyDayBudget } from '@/features/budgets/useThirtyDayBudget';
 import { useGoals } from '@/features/goals/api';
 import { useProfile } from '@/features/profile/api';
 import {
@@ -26,7 +27,6 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
   formatCurrencyAmount,
   getMonthKey,
-  getRemainingDaysInMonth,
   shiftMonthKey,
   toMinorUnits,
 } from '@/lib/utils/date';
@@ -42,13 +42,18 @@ function PurchaseCheckContent() {
   const prevMonth1 = useMemo(() => shiftMonthKey(currentMonth, -1), [currentMonth]);
   const prevMonth2 = useMemo(() => shiftMonthKey(currentMonth, -2), [currentMonth]);
 
-  const { profile } = useProfile();
+  const { profile, loading: profileLoading } = useProfile();
   const { budgets } = useBudgets(currentMonth);
   const { summary: curSummary } = useSummary(currentMonth);
   const { summary: prevSummary1 } = useSummary(prevMonth1);
   const { summary: prevSummary2 } = useSummary(prevMonth2);
   const { items: recurringItems } = useRecurringItems();
   const { goals } = useGoals();
+  const { metrics: thirtyDayMetrics } = useThirtyDayBudget({
+    profile,
+    profileLoading,
+    budgets,
+  });
 
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
   const [itemName, setItemName] = useState('');
@@ -61,9 +66,8 @@ function PurchaseCheckContent() {
   const workHoursPerMonth =
     Number.isFinite(parsedWorkHours) && parsedWorkHours > 0 ? parsedWorkHours : 160;
 
-  const overallBudget = budgets.find((b) => b.categoryId === 'overall');
-  const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
-  const daysLeft = useMemo(() => getRemainingDaysInMonth(), []);
+  const budgetMinor = thirtyDayMetrics.monthlyBudgetMinor;
+  const daysLeft = thirtyDayMetrics.cycle.daysRemaining;
   const unpaidBillsMinor = useMemo(
     () => computeUnpaidBillsBeforeMonthEnd(recurringItems),
     [recurringItems]
@@ -80,7 +84,7 @@ function PurchaseCheckContent() {
         itemName: itemName.trim() || 'This purchase',
         priceMinor,
         budgetMinor,
-        spentMinor: curSummary.totalSpent,
+        spentMinor: thirtyDayMetrics.cycleSpentMinor,
         unpaidBillsMinor,
         daysLeft,
         currency,
@@ -93,7 +97,6 @@ function PurchaseCheckContent() {
     [
       avgMonthlySavingMinor,
       budgetMinor,
-      curSummary.totalSpent,
       currency,
       daysLeft,
       itemName,
@@ -101,6 +104,7 @@ function PurchaseCheckContent() {
       profile?.balances,
       profile?.monthlyIncome,
       selectedGoal,
+      thirtyDayMetrics.cycleSpentMinor,
       unpaidBillsMinor,
       workHoursPerMonth,
     ]

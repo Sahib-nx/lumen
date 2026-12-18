@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle } from 'lucide-react-native';
 
 import { AnimatedNumber, Skeleton } from '@/components';
+import { formatShortDayKey, type ThirtyDayBudgetMetrics } from '@/features/budgets/budgetMath';
 import { formatCurrencyAmount, fromMinorUnits } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import type { CurrencyMeta } from '@/types/finance';
@@ -9,12 +10,8 @@ import type { CurrencyMeta } from '@/types/finance';
 export interface HomeHeroCardProps {
   loading: boolean;
   currency: CurrencyMeta;
-  safeDailyMajor: number;
-  daysLeft: number;
-  spentMinor: number;
+  budgetMetrics: ThirtyDayBudgetMetrics;
   incomeMinor: number;
-  budgetMinor: number;
-  progress: number;
   unpaidBillsMinor?: number;
   billsExceedRemaining?: boolean;
   shortfallMinor?: number;
@@ -23,25 +20,53 @@ export interface HomeHeroCardProps {
 export function HomeHeroCard({
   loading,
   currency,
-  safeDailyMajor,
-  daysLeft,
-  spentMinor,
+  budgetMetrics,
   incomeMinor,
-  budgetMinor,
-  progress,
   unpaidBillsMinor = 0,
   billsExceedRemaining = false,
   shortfallMinor = 0,
 }: HomeHeroCardProps) {
   const { theme } = useTheme();
-  const rawRemainingMinor = budgetMinor - spentMinor;
-  const isOverBudget = budgetMinor > 0 && rawRemainingMinor < 0;
-  const remainingMajor = Math.round(
-    fromMinorUnits(Math.abs(rawRemainingMinor), currency.minorMultiplier)
-  );
+  const {
+    cycle,
+    monthlyBudgetMinor,
+    baseDailyAllowanceMinor,
+    cycleSpentMinor,
+    remainingMonthlyBudgetMinor,
+    carryoverFromPriorDaysMinor,
+    todayAvailableMinor,
+    deficitCarriedForwardMinor,
+    isOverMonthlyBudget,
+    progress,
+  } = budgetMetrics;
+
+  const hasBudget = monthlyBudgetMinor > 0;
+  const isZeroToday = hasBudget && todayAvailableMinor === 0;
   const clampedRatio = Math.max(0, Math.min(1, progress));
   const fmt = (minor: number) =>
     formatCurrencyAmount(minor, currency.symbol, currency.minorMultiplier);
+
+  const todayMajor = fromMinorUnits(todayAvailableMinor, currency.minorMultiplier);
+  const todayHasDecimals = Math.abs(todayAvailableMinor % currency.minorMultiplier) !== 0;
+
+  const carryoverLabel =
+    carryoverFromPriorDaysMinor > 0
+      ? `+${fmt(carryoverFromPriorDaysMinor)} saved`
+      : carryoverFromPriorDaysMinor < 0
+        ? `-${fmt(Math.abs(carryoverFromPriorDaysMinor))} overspent`
+        : `${currency.symbol}0`;
+
+  const carryoverColor =
+    carryoverFromPriorDaysMinor > 0
+      ? theme.colors.income
+      : carryoverFromPriorDaysMinor < 0
+        ? theme.colors.coral
+        : theme.colors.textPrimary;
+
+  const remainingFormatted =
+    remainingMonthlyBudgetMinor < 0
+      ? `-${fmt(Math.abs(remainingMonthlyBudgetMinor))}`
+      : fmt(remainingMonthlyBudgetMinor);
 
   return (
     <View
@@ -49,7 +74,8 @@ export function HomeHeroCard({
         styles.container,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: isOverBudget ? theme.colors.coral : theme.colors.border,
+          borderColor:
+            isOverMonthlyBudget || isZeroToday ? theme.colors.coral : theme.colors.border,
           borderRadius: theme.radius.card,
         },
         !theme.isDark ? theme.shadows.subtleCard : undefined,
@@ -70,19 +96,22 @@ export function HomeHeroCard({
               style={[
                 styles.eyebrow,
                 {
-                  color: isOverBudget && !theme.isDark ? theme.colors.coral : theme.colors.textSecondary,
+                  color:
+                    (isOverMonthlyBudget || isZeroToday) && !theme.isDark
+                      ? theme.colors.coral
+                      : theme.colors.textSecondary,
                   fontFamily: theme.fontFamilies.uiSemiBold,
                 },
               ]}
             >
-              {isOverBudget ? 'OVER BUDGET BY' : 'REMAINING TO SPEND'}
+              TODAY&apos;S AVAILABLE TO SPEND
             </Text>
-            {budgetMinor > 0 ? (
+            {hasBudget ? (
               <View
                 style={[
                   styles.pctBadge,
                   {
-                    backgroundColor: isOverBudget
+                    backgroundColor: isOverMonthlyBudget
                       ? theme.isDark
                         ? theme.colors.coral
                         : theme.colors.coralSoft
@@ -95,7 +124,7 @@ export function HomeHeroCard({
                   style={[
                     styles.pctText,
                     {
-                      color: isOverBudget
+                      color: isOverMonthlyBudget
                         ? theme.isDark
                           ? theme.colors.textPrimary
                           : theme.colors.coral
@@ -104,38 +133,54 @@ export function HomeHeroCard({
                     },
                   ]}
                 >
-                  {Math.min(999, Math.round(progress * 100))}% used
+                  Day {cycle.dayNumber}/30 · {Math.min(999, Math.round(progress * 100))}%
                 </Text>
               </View>
             ) : null}
           </View>
 
           <AnimatedNumber
-            prefix={isOverBudget ? `-${currency.symbol}` : currency.symbol}
+            decimals={hasBudget && todayHasDecimals ? 2 : 0}
+            prefix={currency.symbol}
             style={{
-              color: isOverBudget && !theme.isDark ? theme.colors.coral : theme.colors.textPrimary,
+              color:
+                (isOverMonthlyBudget || isZeroToday) && !theme.isDark
+                  ? theme.colors.coral
+                  : theme.colors.textPrimary,
               fontFamily: theme.fontFamilies.uiExtraBold,
               fontSize: theme.fontSize.hero,
             }}
-            value={budgetMinor > 0 ? remainingMajor : 0}
+            value={hasBudget ? todayMajor : 0}
           />
 
           <Text
+            maxFontSizeMultiplier={2}
             style={[
               styles.subline,
               {
-                color: isOverBudget ? theme.colors.coral : theme.colors.textSecondary,
+                color:
+                  isZeroToday || isOverMonthlyBudget
+                    ? theme.colors.coral
+                    : theme.colors.textSecondary,
                 fontFamily: theme.fontFamilies.uiMedium,
               },
             ]}
           >
-            {budgetMinor <= 0
-              ? 'Set a monthly budget in Settings to track safe daily spending'
-              : isOverBudget
-                ? `Budget exceeded with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} remaining`
-                : `${currency.symbol}${safeDailyMajor.toLocaleString('en-IN')}/day safe for ${daysLeft} ${
-                    daysLeft === 1 ? 'day' : 'days'
-                  }${unpaidBillsMinor > 0 && !billsExceedRemaining ? ` · after ${fmt(unpaidBillsMinor)} bills` : ''}`}
+            {!hasBudget
+              ? 'Set a monthly budget in Settings to track your 30-day daily allowance'
+              : isZeroToday
+                ? `${currency.symbol}0 available to spend today.${
+                    deficitCarriedForwardMinor > 0
+                      ? ` ${fmt(deficitCarriedForwardMinor)} overspent carried forward.`
+                      : carryoverFromPriorDaysMinor < 0
+                        ? ` ${fmt(Math.abs(carryoverFromPriorDaysMinor))} prior overspending absorbed today's allowance.`
+                        : ''
+                  }`
+                : carryoverFromPriorDaysMinor > 0
+                  ? `Base ${fmt(baseDailyAllowanceMinor)}/day · +${fmt(carryoverFromPriorDaysMinor)} underspent carried forward`
+                  : carryoverFromPriorDaysMinor < 0
+                    ? `Base ${fmt(baseDailyAllowanceMinor)}/day · -${fmt(Math.abs(carryoverFromPriorDaysMinor))} overspent carried forward`
+                    : `Base ${fmt(baseDailyAllowanceMinor)}/day · Cycle ${formatShortDayKey(cycle.startKey)} – ${formatShortDayKey(cycle.inclusiveEndKey)}`}
           </Text>
 
           {billsExceedRemaining ? (
@@ -150,24 +195,25 @@ export function HomeHeroCard({
             >
               <AlertTriangle size={15} color={theme.colors.coral} strokeWidth={1.85} />
               <Text
+                maxFontSizeMultiplier={2}
                 style={[
                   styles.billsWarnText,
                   { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiSemiBold },
                 ]}
               >
-                Unpaid bills ({fmt(unpaidBillsMinor)}) exceed what&apos;s left by {fmt(shortfallMinor)}
+                Unpaid bills ({fmt(unpaidBillsMinor)}) exceed remaining budget by {fmt(shortfallMinor)}
               </Text>
             </View>
           ) : null}
 
-          {budgetMinor > 0 ? (
+          {hasBudget ? (
             <View style={[styles.track, { backgroundColor: theme.colors.surfaceSecondary }]}>
               <View
                 style={[
                   styles.fill,
                   {
                     width: `${Math.round(clampedRatio * 100)}%`,
-                    backgroundColor: isOverBudget ? theme.colors.coral : theme.colors.primary,
+                    backgroundColor: isOverMonthlyBudget ? theme.colors.coral : theme.colors.primary,
                   },
                 ]}
               />
@@ -176,32 +222,108 @@ export function HomeHeroCard({
 
           <View style={[styles.metricsRow, { borderTopColor: theme.colors.divider }]}>
             <View style={styles.metricCell}>
-              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
-                Spent
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
+                Remaining
               </Text>
-              <Text style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
-                {formatCurrencyAmount(spentMinor, currency.symbol, currency.minorMultiplier)}
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.metricVal,
+                  {
+                    color: isOverMonthlyBudget ? theme.colors.coral : theme.colors.textPrimary,
+                    fontFamily: theme.fontFamilies.uiBold,
+                  },
+                ]}
+              >
+                {hasBudget ? remainingFormatted : '—'}
               </Text>
             </View>
             <View style={styles.metricCell}>
-              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
-                Income
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
+                Spent (30d)
               </Text>
-              <Text style={[styles.metricVal, { color: theme.colors.income, fontFamily: theme.fontFamilies.uiBold }]}>
-                {formatCurrencyAmount(incomeMinor, currency.symbol, currency.minorMultiplier)}
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}
+              >
+                {fmt(cycleSpentMinor)}
               </Text>
             </View>
             <View style={[styles.metricCell, styles.metricRight]}>
-              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
                 Budget
               </Text>
-              <Text style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}>
-                {budgetMinor > 0
-                  ? formatCurrencyAmount(budgetMinor, currency.symbol, currency.minorMultiplier)
-                  : '—'}
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}
+              >
+                {hasBudget ? fmt(monthlyBudgetMinor) : '—'}
               </Text>
             </View>
           </View>
+
+          <View style={[styles.metricsRow, { borderTopColor: theme.colors.divider }]}>
+            <View style={styles.metricCell}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
+                Base / day
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}
+              >
+                {hasBudget ? fmt(baseDailyAllowanceMinor) : '—'}
+              </Text>
+            </View>
+            <View style={styles.metricCell}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
+                Carryover
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricVal, { color: carryoverColor, fontFamily: theme.fontFamilies.uiBold }]}
+              >
+                {hasBudget ? carryoverLabel : '—'}
+              </Text>
+            </View>
+            <View style={[styles.metricCell, styles.metricRight]}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricLabel, { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiMedium }]}
+              >
+                Cycle left
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[styles.metricVal, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiBold }]}
+              >
+                {cycle.daysRemaining} {cycle.daysRemaining === 1 ? 'day' : 'days'}
+              </Text>
+            </View>
+          </View>
+
+          {incomeMinor > 0 ? (
+            <Text
+              maxFontSizeMultiplier={2}
+              style={[styles.incomeFooter, { color: theme.colors.income, fontFamily: theme.fontFamilies.uiMedium }]}
+            >
+              Income logged this cycle: {fmt(incomeMinor)}
+            </Text>
+          ) : null}
         </>
       )}
     </View>
@@ -212,7 +334,7 @@ const styles = StyleSheet.create({
   container: { borderWidth: 1, padding: 20, gap: 10 },
   skeletonCol: { gap: 12 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  eyebrow: { fontSize: 11, letterSpacing: 0.9 },
+  eyebrow: { fontSize: 11, letterSpacing: 0.9, flexShrink: 1 },
   pctBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pctText: { fontSize: 11, fontVariant: ['tabular-nums'] },
   subline: { fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
@@ -228,9 +350,10 @@ const styles = StyleSheet.create({
   billsWarnText: { fontSize: 12, flex: 1, lineHeight: 17 },
   track: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 2 },
   fill: { height: '100%', borderRadius: 999 },
-  metricsRow: { flexDirection: 'row', paddingTop: 14, marginTop: 4, borderTopWidth: 1, gap: 12 },
-  metricCell: { flex: 1, gap: 3 },
+  metricsRow: { flexDirection: 'row', paddingTop: 12, marginTop: 2, borderTopWidth: 1, gap: 10 },
+  metricCell: { flex: 1, minWidth: 0, gap: 3 },
   metricRight: { alignItems: 'flex-end' },
-  metricLabel: { fontSize: 12 },
-  metricVal: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  metricLabel: { fontSize: 11 },
+  metricVal: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  incomeFooter: { fontSize: 12, fontVariant: ['tabular-nums'], marginTop: 2 },
 });

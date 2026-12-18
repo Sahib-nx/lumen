@@ -9,12 +9,43 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
+import { isValidDayKey } from '@/features/budgets/budgetMath';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
 import { appStorage } from '@/lib/storage';
-import { getMonthKey } from '@/lib/utils/date';
+import { getDayKey, getMonthKey } from '@/lib/utils/date';
 import type { AccountBalances, CurrencyCode, UserProfile } from '@/types/finance';
 
 const BALANCES_PROMPT_DISMISSED_PREFIX = 'lumen.balances.prompt_dismissed.v1.';
+const CYCLE_START_CACHE_PREFIX = 'lumen.budget.cycle_start.v1.';
+const MONTHLY_BUDGET_CACHE_PREFIX = 'lumen.budget.monthly_limit.v1.';
+
+export function getCachedBudgetCycleStartKey(uid?: string | null): string | null {
+  const resolvedUid = uid ?? useAuthStore.getState().user?.uid;
+  if (!resolvedUid) return null;
+  const cached = appStorage.getString(`${CYCLE_START_CACHE_PREFIX}${resolvedUid}`);
+  return isValidDayKey(cached) ? cached : null;
+}
+
+export function cacheBudgetCycleStartKey(uid: string, dayKey: string): void {
+  if (isValidDayKey(dayKey)) {
+    appStorage.setString(`${CYCLE_START_CACHE_PREFIX}${uid}`, dayKey);
+  }
+}
+
+export function getCachedMonthlyBudgetMinor(uid?: string | null): number {
+  const resolvedUid = uid ?? useAuthStore.getState().user?.uid;
+  if (!resolvedUid) return 0;
+  const raw = appStorage.getString(`${MONTHLY_BUDGET_CACHE_PREFIX}${resolvedUid}`);
+  if (!raw) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+export function cacheMonthlyBudgetMinor(uid: string, limitMinor: number): void {
+  if (Number.isFinite(limitMinor) && limitMinor > 0) {
+    appStorage.setString(`${MONTHLY_BUDGET_CACHE_PREFIX}${uid}`, String(Math.round(limitMinor)));
+  }
+}
 
 let activeBalancesMeta: { uid: string | null; balancesSetAt: Timestamp | null } = {
   uid: null,
@@ -107,11 +138,24 @@ export function useProfile(): UseProfileResult {
             name: typeof data.name === 'string' ? data.name : 'Friend',
             currency: (data.currency as CurrencyCode | undefined) ?? 'INR',
             monthlyIncome: typeof data.monthlyIncome === 'number' ? data.monthlyIncome : 0,
+            monthlyBudgetLimit:
+              typeof data.monthlyBudgetLimit === 'number' && data.monthlyBudgetLimit > 0
+                ? Math.round(data.monthlyBudgetLimit)
+                : undefined,
+            budgetCycleStartKey: isValidDayKey(data.budgetCycleStartKey)
+              ? data.budgetCycleStartKey
+              : undefined,
             onboardingDone: data.onboardingDone === true,
             createdAt: (data.createdAt as Timestamp | null | undefined) ?? null,
             balances: parseBalancesField(data.balances),
             balancesSetAt,
           };
+          if (nextProfile.budgetCycleStartKey) {
+            cacheBudgetCycleStartKey(uid, nextProfile.budgetCycleStartKey);
+          }
+          if (nextProfile.monthlyBudgetLimit) {
+            cacheMonthlyBudgetMinor(uid, nextProfile.monthlyBudgetLimit);
+          }
           activeBalancesMeta = { uid, balancesSetAt };
           setProfile(nextProfile);
           if (nextProfile.onboardingDone) {
@@ -158,8 +202,12 @@ export async function saveOnboardingProfile(input: OnboardingInput): Promise<voi
   }
 
   const month = getMonthKey();
+  const cycleStartKey = getDayKey();
   const batch = writeBatch(firestore);
   const userRef = doc(firestore, 'users', uid);
+
+  const budgetLimitMinor =
+    input.monthlyBudgetLimit > 0 ? Math.round(input.monthlyBudgetLimit) : 0;
 
   batch.set(
     userRef,
@@ -167,11 +215,18 @@ export async function saveOnboardingProfile(input: OnboardingInput): Promise<voi
       name: input.name.trim() || 'Friend',
       currency: input.currency,
       monthlyIncome: Math.max(0, Math.round(input.monthlyIncome)),
+      ...(budgetLimitMinor > 0 ? { monthlyBudgetLimit: budgetLimitMinor } : {}),
+      budgetCycleStartKey: cycleStartKey,
       onboardingDone: true,
       createdAt: serverTimestamp(),
     },
     { merge: true }
   );
+
+  cacheBudgetCycleStartKey(uid, cycleStartKey);
+  if (budgetLimitMinor > 0) {
+    cacheMonthlyBudgetMinor(uid, budgetLimitMinor);
+  }
 
   if (input.monthlyBudgetLimit > 0) {
     const budgetRef = doc(firestore, 'users', uid, 'budgets', `${month}_overall`);
@@ -232,4 +287,24 @@ export function saveUserBalances(
     },
     { merge: true }
   ).catch(() => undefined);
+}
+
+/**
+ * Persists the active 30-day budgeting cycle start day key ("YYYY-MM-DD") locally and in Firestore.
+ */
+export function saveBudgetCycleStartKey(dayKey: string): void {
+  if (!isValidDayKey(dayKey)) {
+    return;
+  }
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    return;
+  }
+  cacheBudgetCycleStartKey(uid, dayKey);
+  const services = getFirebaseServices();
+  if (!services) {
+    return;
+  }
+  const userRef = doc(services.firestore, 'users', uid);
+  void setDoc(userRef, { budgetCycleStartKey: dayKey }, { merge: true }).catch(() => undefined);
 }

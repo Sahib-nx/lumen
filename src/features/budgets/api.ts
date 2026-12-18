@@ -10,6 +10,7 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
+import { cacheMonthlyBudgetMinor } from '@/features/profile/api';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
 import type { Budget } from '@/types/finance';
 
@@ -81,14 +82,24 @@ export function setCategoryBudget(month: string, categoryId: string, limitMinor:
     return;
   }
 
+  const roundedLimit = Math.round(limitMinor);
   const budgetRef = doc(firestore, 'users', uid, 'budgets', `${month}_${categoryId}`);
   void setDoc(
     budgetRef,
     {
       categoryId,
       month,
-      limit: Math.round(limitMinor),
+      limit: roundedLimit,
     },
     { merge: true }
   ).catch(() => undefined);
+
+  if (categoryId === 'overall') {
+    cacheMonthlyBudgetMinor(uid, roundedLimit);
+    void setDoc(
+      doc(firestore, 'users', uid),
+      { monthlyBudgetLimit: roundedLimit },
+      { merge: true }
+    ).catch(() => undefined);
+  }
 }

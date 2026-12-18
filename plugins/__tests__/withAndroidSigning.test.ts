@@ -1,4 +1,8 @@
-import { applyAndroidSigningConfig, applyGradleJvmArgs } from '../withAndroidSigning';
+import {
+  applyAndroidSigningConfig,
+  applyGradleJvmArgs,
+  applyGradlePerformanceProps,
+} from '../withAndroidSigning';
 
 describe('applyAndroidSigningConfig', () => {
   const sampleGradle = `android {
@@ -32,6 +36,16 @@ describe('applyGradleJvmArgs', () => {
     ]);
     expect(updated).toEqual([
       { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx4096m -XX:MaxMetaspaceSize=1024m' },
+    ]);
+  });
+
+  it('enables org.gradle.caching and org.gradle.parallel idempotently', () => {
+    const props = applyGradlePerformanceProps([
+      { type: 'property', key: 'org.gradle.caching', value: 'false' },
+    ]);
+    expect(props).toEqual([
+      { type: 'property', key: 'org.gradle.caching', value: 'true' },
+      { type: 'property', key: 'org.gradle.parallel', value: 'true' },
     ]);
   });
 });

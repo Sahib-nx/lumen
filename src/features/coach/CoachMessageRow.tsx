@@ -22,7 +22,11 @@ function CoachMessageRowComponent({ message, onRetry }: CoachMessageRowProps) {
     return (
       <View style={styles.userRow}>
         <View style={[styles.userBubble, { backgroundColor: theme.colors.primary }]}>
-          <Text style={[styles.userText, { color: theme.colors.onPrimary, fontFamily: theme.fontFamilies.uiMedium }]}>
+          <Text
+            maxFontSizeMultiplier={2}
+            selectable
+            style={[styles.userText, { color: theme.colors.onPrimary, fontFamily: theme.fontFamilies.uiMedium }]}
+          >
             {message.text}
           </Text>
         </View>
@@ -57,7 +61,10 @@ function CoachMessageRowComponent({ message, onRetry }: CoachMessageRowProps) {
 
         {message.errorMessage ? (
           <View style={styles.errorBox}>
-            <Text style={{ color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium, fontSize: 13 }}>
+            <Text
+              maxFontSizeMultiplier={2}
+              style={{ color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium, fontSize: 13, lineHeight: 19 }}
+            >
               {message.errorMessage}
             </Text>
             {onRetry ? (
@@ -88,7 +95,9 @@ export const CoachMessageRow = memo(CoachMessageRowComponent);
 const styles = StyleSheet.create({
   userRow: { alignItems: 'flex-end', marginBottom: 12 },
   userBubble: {
-    maxWidth: '82%',
+    maxWidth: '84%',
+    minWidth: 0,
+    flexShrink: 1,
     borderRadius: 16,
     borderBottomRightRadius: 4,
     paddingHorizontal: 16,
@@ -97,7 +106,9 @@ const styles = StyleSheet.create({
   userText: { fontSize: 14, lineHeight: 20 },
   coachRow: { alignItems: 'flex-start', marginBottom: 12 },
   coachBubble: {
-    maxWidth: '90%',
+    maxWidth: '92%',
+    minWidth: 0,
+    flexShrink: 1,
     borderRadius: 16,
     borderBottomLeftRadius: 4,
     borderWidth: 1,

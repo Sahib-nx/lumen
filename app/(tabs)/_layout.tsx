@@ -5,6 +5,7 @@ import { Tabs, useRouter } from 'expo-router';
 import { GlassNavRail } from '@/components/GlassNavRail';
 import { GlassTabBar } from '@/components/GlassTabBar';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useDailyPulseSync } from '@/lib/notifications/useDailyPulseSync';
 import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
@@ -12,6 +13,7 @@ export default function TabsLayout() {
   const { isTablet } = useBreakpoint();
   const router = useRouter();
   const [activeRoute, setActiveRoute] = useState('index');
+  useDailyPulseSync();
 
   const handleSelectRailRoute = useCallback(
     (routeName: string) => {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Calendar, ChevronLeft, ChevronRight, Landmark, Wallet } from 'lucide-react-native';
 
@@ -44,6 +44,7 @@ export function QuickAddSheet({
   const [dayOffset, setDayOffset] = useState(0);
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const savingLockRef = useRef(false);
 
   if (visible !== prevVisible) {
     setPrevVisible(visible);
@@ -54,6 +55,12 @@ export function QuickAddSheet({
       setSaveState('idle');
     }
   }
+
+  useEffect(() => {
+    if (visible) {
+      savingLockRef.current = false;
+    }
+  }, [visible]);
 
   const effectiveCategoryId = useMemo(() => {
     if (categories.some((c) => c.id === categoryId)) {
@@ -92,6 +99,7 @@ export function QuickAddSheet({
         : selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
   const handleSave = useCallback(() => {
+    if (savingLockRef.current) return;
     setErrorMessage(undefined);
     const amountMinor = toMinorUnits(amountText, currency.minorMultiplier);
     if (amountMinor <= 0) {
@@ -100,6 +108,7 @@ export function QuickAddSheet({
       return;
     }
 
+    savingLockRef.current = true;
     setSaveState('loading');
     const selectedCategory = categories.find((c) => c.id === effectiveCategoryId);
     const trimmedNote = note.trim();
@@ -135,6 +144,7 @@ export function QuickAddSheet({
     });
 
     setTimeout(() => {
+      savingLockRef.current = false;
       setAmountText('');
       setNote('');
       setMood(undefined);

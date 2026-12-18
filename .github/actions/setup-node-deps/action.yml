@@ -1,0 +1,40 @@
+name: Setup Node 26 & Cached Dependencies
+description: Sets up Node.js 26, restores node_modules keyed on dependency graph (ignoring semantic-release version bumps), and runs npm ci on cache miss.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js 26
+      uses: actions/setup-node@v4
+      with:
+        node-version: '26'
+        cache: 'npm'
+
+    - name: Compute dependency cache key
+      id: deps-key
+      shell: bash
+      run: |
+        HASH="$(node -e "
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const packages = { ...(lock.packages || {}) };
+          if (packages['']) packages[''] = { ...packages[''], version: undefined };
+          console.log(crypto.createHash('sha256').update(JSON.stringify({ deps: pkg.dependencies, devDeps: pkg.devDependencies, lockPackages: packages })).digest('hex').slice(0, 16));
+        ")"
+        echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+
+    - name: Restore node_modules cache
+      id: node-cache
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: ${{ runner.os }}-node-modules-v1-${{ steps.deps-key.outputs.hash }}
+
+    - name: Install dependencies
+      if: steps.node-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        echo "LUMEN_STAGE=dependency_install" >> "$GITHUB_ENV"
+        npm ci

@@ -4,25 +4,18 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton, type AppButtonState, Card, Chip, PressableScale } from '@/components';
 import { useBudgets } from '@/features/budgets/api';
+import { useThirtyDayBudget } from '@/features/budgets/useThirtyDayBudget';
+import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
-import { useRecurringItems } from '@/features/recurring/api';
 import {
-  computeSafeToSpendMetrics,
-  computeUnpaidBillsBeforeMonthEnd,
-} from '@/features/recurring/recurringMath';
-import { useSummary } from '@/features/transactions/api';
-import {
+  buildDailyPulseMessage,
   disableDailyPulse,
   getDailyPulseConfig,
   scheduleDailyPulse,
   sendTestDailyPulse,
 } from '@/lib/notifications/dailyPulse';
 import { showToast } from '@/lib/toastStore';
-import {
-  formatCurrencyAmount,
-  getMonthKey,
-  getRemainingDaysInMonth,
-} from '@/lib/utils/date';
+import { getMonthKey } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 import { CURRENCY_MAP } from '@/types/finance';
 
@@ -35,41 +28,26 @@ function formatClock(hour: number, minute: number): string {
 export function NotificationsSettingsCard() {
   const { theme } = useTheme();
   const currentMonth = useMemo(() => getMonthKey(), []);
-  const { profile } = useProfile();
-  const { summary } = useSummary(currentMonth);
+  const { profile, loading: profileLoading } = useProfile();
   const { budgets } = useBudgets(currentMonth);
-  const { items: recurringItems } = useRecurringItems();
+  const { categories } = useCategories();
+  const { metrics } = useThirtyDayBudget({ profile, profileLoading, budgets });
 
   const [config, setConfig] = useState(() => getDailyPulseConfig());
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [testState, setTestState] = useState<AppButtonState>('idle');
 
   const currency = CURRENCY_MAP[profile?.currency ?? 'INR'];
-  const overallBudget = budgets.find((b) => b.categoryId === 'overall');
-  const budgetMinor = overallBudget?.limit ?? profile?.monthlyIncome ?? 0;
-  const daysLeft = getRemainingDaysInMonth();
-  const unpaidBillsMinor = useMemo(
-    () => computeUnpaidBillsBeforeMonthEnd(recurringItems),
-    [recurringItems]
+  const pulseMessage = useMemo(
+    () =>
+      buildDailyPulseMessage({
+        metrics,
+        currency,
+        categories,
+        budgets,
+      }),
+    [budgets, categories, currency, metrics]
   );
-  const safeMetrics = computeSafeToSpendMetrics({
-    budgetMinor,
-    spentMinor: summary.totalSpent,
-    unpaidBillsMinor,
-    daysLeft,
-    minorMultiplier: currency.minorMultiplier,
-  });
-  const safeDailyMinor = Math.round(safeMetrics.safeTotalMinor / daysLeft);
-  const safeDailyFormatted = formatCurrencyAmount(
-    safeDailyMinor,
-    currency.symbol,
-    currency.minorMultiplier
-  );
-
-  const tip =
-    budgetMinor > 0 && summary.totalSpent > budgetMinor
-      ? 'You are past your monthly budget. Keep today focused on essentials only.'
-      : `Stay inside ${safeDailyFormatted} today (${daysLeft} days left in this cycle).`;
 
   const handleToggleEnabled = async (enable: boolean) => {
     setSaveState('loading');
@@ -84,8 +62,9 @@ export function NotificationsSettingsCard() {
       const next = await scheduleDailyPulse({
         hour: config.hour,
         minute: config.minute,
-        safeDailyFormatted,
-        tip,
+        title: pulseMessage.title,
+        body: pulseMessage.body,
+        contentHash: pulseMessage.contentHash,
       });
       setConfig(next);
       setSaveState('success');
@@ -116,7 +95,7 @@ export function NotificationsSettingsCard() {
   const handleSendTest = async () => {
     setTestState('loading');
     try {
-      await sendTestDailyPulse(safeDailyFormatted, tip);
+      await sendTestDailyPulse(pulseMessage.title, pulseMessage.body);
       setTestState('success');
       showToast({ message: 'Test pulse will arrive in ~2 seconds', variant: 'success' });
     } catch (error: unknown) {
@@ -150,7 +129,7 @@ export function NotificationsSettingsCard() {
           { color: theme.colors.textSecondary, fontFamily: theme.fontFamilies.uiRegular },
         ]}
       >
-        One calm daily check-in with your Safe-to-Spend ceiling and a specific tip.
+        Daily 9:00 AM check-in with your 30-day allowance, cycle spending, and a tip tailored to your habits. Note: some Android OEM battery savers may delay best-effort alarms by a few minutes.
       </Text>
 
       <View style={styles.chipRow}>

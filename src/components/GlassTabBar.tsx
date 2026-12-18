@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 import type { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,6 +13,23 @@ export type GlassTabBarProps = Parameters<TabBarCallback>[0];
 export function GlassTabBar({ state, emitter, navigateToTab }: GlassTabBarProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return undefined;
+    }
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  if (Platform.OS === 'android' && keyboardVisible) {
+    return null;
+  }
 
   return (
     <View

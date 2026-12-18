@@ -37,6 +37,8 @@ export interface UserProfile {
   name: string;
   currency: CurrencyCode;
   monthlyIncome: number;
+  monthlyBudgetLimit?: number;
+  budgetCycleStartKey?: string;
   onboardingDone: boolean;
   createdAt: Timestamp | null;
   balances?: AccountBalances;

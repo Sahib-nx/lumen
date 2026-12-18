@@ -12,8 +12,25 @@ const FETCH_MAX_TRIES = 3;
 
 const LAST_CHECK_KEY = 'lumen.updater.last_check_ms.v1';
 const LAST_OTA_ID_KEY = 'lumen.updater.last_seen_update_id.v1';
-const DEFAULT_MANIFEST_URL =
-  'https://github.com/Sahib-nx/lumen-releases/releases/latest/download/latest.json';
+export const DEFAULT_MANIFEST_URL =
+  'https://github.com/Sahib-nx/lumen/releases/latest/download/latest.json';
+
+export class UpdateCheckOfflineError extends Error {
+  constructor(message = "You're offline. Connect to the internet to check for updates.") {
+    super(message);
+    this.name = 'UpdateCheckOfflineError';
+  }
+}
+
+class NonRetryableHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Manifest server returned ${status}.`);
+    this.name = 'NonRetryableHttpError';
+    this.status = status;
+  }
+}
 
 export const LatestManifestSchema = z.object({
   version: z.string().trim().min(1),
@@ -81,7 +98,7 @@ export function markUpdateCheckRun(nowMs: number = Date.now()): void {
 export async function fetchLatestManifest(): Promise<LatestManifest> {
   const net = await NetInfo.fetch();
   if (net.isConnected === false || net.isInternetReachable === false) {
-    throw new Error('Offline — skipped update check.');
+    throw new UpdateCheckOfflineError();
   }
 
   const manifestUrl = getLatestManifestUrl();
@@ -90,11 +107,14 @@ export async function fetchLatestManifest(): Promise<LatestManifest> {
   for (let attempt = 0; attempt < FETCH_MAX_TRIES; attempt += 1) {
     try {
       const response = await withTimeout(
-        fetch(manifestUrl, { headers: { Accept: 'application/json' } }),
+        fetch(manifestUrl, { headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' } }),
         FETCH_TIMEOUT_MS
       );
       if (!response.ok) {
-        throw new Error(`Manifest server returned ${response.status}`);
+        if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+          throw new NonRetryableHttpError(response.status);
+        }
+        throw new Error(`Manifest server returned ${response.status}.`);
       }
       const json: unknown = await response.json();
       const parsed = LatestManifestSchema.safeParse(json);
@@ -104,6 +124,9 @@ export async function fetchLatestManifest(): Promise<LatestManifest> {
       return parsed.data;
     } catch (error: unknown) {
       lastError = error;
+      if (error instanceof NonRetryableHttpError) {
+        throw error;
+      }
       if (attempt < FETCH_MAX_TRIES - 1) {
         await new Promise((resolve) => setTimeout(resolve, 450 * Math.pow(2, attempt)));
       }
@@ -113,13 +136,19 @@ export async function fetchLatestManifest(): Promise<LatestManifest> {
   throw lastError instanceof Error ? lastError : new Error('Unable to check for updates.');
 }
 
+export interface ExpoOtaSyncResult {
+  justUpdated: boolean;
+  updateDownloaded: boolean;
+  offline: boolean;
+}
+
 /**
  * Checks whether current launch applied a fresh Expo OTA bundle and schedules
  * any pending JS-only OTA download quietly for the next restart.
  */
-export async function syncExpoOtaOnLaunch(): Promise<boolean> {
+export async function checkAndSyncExpoOta(): Promise<ExpoOtaSyncResult> {
   if (!Updates.isEnabled) {
-    return false;
+    return { justUpdated: false, updateDownloaded: false, offline: false };
   }
 
   let justUpdated = false;
@@ -131,14 +160,31 @@ export async function syncExpoOtaOnLaunch(): Promise<boolean> {
     }
   }
 
+  const net = await NetInfo.fetch();
+  if (net.isConnected === false || net.isInternetReachable === false) {
+    return { justUpdated, updateDownloaded: false, offline: true };
+  }
+
+  let updateDownloaded = false;
   try {
     const check = await withTimeout(Updates.checkForUpdateAsync(), FETCH_TIMEOUT_MS);
     if (check.isAvailable) {
-      await Updates.fetchUpdateAsync();
+      const fetched = await withTimeout(Updates.fetchUpdateAsync(), FETCH_TIMEOUT_MS * 2);
+      updateDownloaded = Boolean(fetched.isNew);
     }
   } catch {
     // Non-blocking: OTA check failures never block startup
   }
 
-  return justUpdated;
+  return { justUpdated, updateDownloaded, offline: false };
+}
+
+export async function syncExpoOtaOnLaunch(): Promise<boolean> {
+  const result = await checkAndSyncExpoOta();
+  return result.justUpdated;
+}
+
+export async function reloadAppForOtaUpdate(): Promise<void> {
+  if (!Updates.isEnabled) return;
+  await Updates.reloadAsync();
 }

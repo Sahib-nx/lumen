@@ -97,7 +97,7 @@ export function AppButton({
     [fullWidth, lockedWidth, state]
   );
 
-  const isBusy = state === 'loading';
+  const isBusy = state === 'loading' || state === 'success';
   const isDisabled = disabled || isBusy;
 
   const textColor =

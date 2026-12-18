@@ -3,9 +3,22 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import packageJson from './package.json';
 import { calculateAndroidVersionCode } from './plugins/versionCode';
 
+function extractEasProjectId(updatesUrl?: string): string | undefined {
+  const explicit = process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const match = updatesUrl ? /u\.expo\.dev\/([0-9a-f-]+)/i.exec(updatesUrl) : null;
+  return match?.[1];
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const version = packageJson.version;
   const versionCode = calculateAndroidVersionCode(version);
+  const updatesUrl = process.env.EXPO_PUBLIC_UPDATES_URL?.trim() || undefined;
+  const updatesChannel = process.env.EXPO_PUBLIC_UPDATES_CHANNEL?.trim() || 'production';
+  const easProjectId = extractEasProjectId(updatesUrl);
+  const explicitRuntimeVersion = process.env.EXPO_PUBLIC_RUNTIME_VERSION?.trim() || undefined;
 
   return {
     ...config,
@@ -17,20 +30,33 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     icon: './assets/images/icon.png',
     scheme: 'lumen',
     userInterfaceStyle: 'automatic',
-    runtimeVersion: {
-      policy: 'appVersion',
-    },
-    updates: process.env.EXPO_PUBLIC_UPDATES_URL
+    runtimeVersion: explicitRuntimeVersion
+      ? explicitRuntimeVersion
+      : {
+          policy: 'appVersion',
+        },
+    updates: updatesUrl
       ? {
-          url: process.env.EXPO_PUBLIC_UPDATES_URL,
+          url: updatesUrl,
           enabled: true,
           checkAutomatically: 'ON_LOAD',
           fallbackToCacheTimeout: 0,
+          requestHeaders: {
+            'expo-channel-name': updatesChannel,
+          },
         }
       : {
           enabled: false,
           checkAutomatically: 'NEVER',
         },
+    extra: easProjectId
+      ? {
+          ...config.extra,
+          eas: {
+            projectId: easProjectId,
+          },
+        }
+      : config.extra,
     android: {
       package: 'com.sahib.lumen',
       versionCode,

@@ -121,6 +121,7 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   scheduleNotificationAsync: jest.fn(async () => 'mock-notif-id'),
+  getAllScheduledNotificationsAsync: jest.fn(async () => []),
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
   cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
 }));
@@ -161,6 +162,18 @@ jest.mock('expo-updates', () => ({
 jest.mock('expo-intent-launcher', () => ({
   ActivityAction: { SECURITY_SETTINGS: 'android.settings.SECURITY_SETTINGS' },
   startActivityAsync: jest.fn(async () => ({ resultCode: -1 })),
+}));
+
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: {
+    getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+    isRecognitionAvailable: jest.fn(() => true),
+    start: jest.fn(),
+    stop: jest.fn(),
+    abort: jest.fn(),
+  },
+  useSpeechRecognitionEvent: jest.fn(),
 }));
 
 jest.mock('expo-share-intent', () => {

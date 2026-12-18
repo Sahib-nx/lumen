@@ -3,6 +3,15 @@ import { mapToAiServiceError, streamAiText } from '@/lib/ai';
 import type { CompactCoachContext } from './coachContext';
 import type { CoachMessage } from './coachStore';
 
+export const COACH_GREETING_BASE = 'Assalamualaikum warahmatullahi wabarakatuh';
+export const DEFAULT_COACH_GREETING = `${COACH_GREETING_BASE}, Sahib.`;
+
+export function getCoachGreeting(userName?: string | null): string {
+  const clean = userName?.trim();
+  const displayName = !clean || clean === 'Friend' ? 'Sahib' : clean;
+  return `${COACH_GREETING_BASE}, ${displayName}.`;
+}
+
 export const COACH_SUGGESTED_PROMPTS = [
   'Can I afford a ₹5,000 purchase?',
   'Where am I overspending?',
@@ -10,12 +19,21 @@ export const COACH_SUGGESTED_PROMPTS = [
   'Compare this month to last month',
 ] as const;
 
-function buildCoachSystemInstruction(context: CompactCoachContext): string {
+export function buildCoachSystemInstruction(
+  context: CompactCoachContext,
+  isFirstTurn: boolean
+): string {
+  const resolvedName = context.userName === 'Friend' ? 'Sahib' : context.userName;
+  const greetingRule = isFirstTurn
+    ? `This is the start of the conversation. If you include a greeting, use "${COACH_GREETING_BASE}, ${resolvedName}." exactly once. Never say "Namaste" or other greetings.`
+    : `This is a continuing conversation. Do NOT repeat any greeting (such as "Assalamualaikum..." or "Namaste") — continue directly with your financial answer.`;
+
   return [
-    `You are Luma Coach, a friendly, honest, concise Indian personal-finance coach talking to ${context.userName}.`,
-    `Always cite the user's real numbers in ${context.currencySymbol} (${context.currencyCode}).`,
-    'Every answer must combine (1) a specific observation using the user numbers, (2) why it matters, and (3) one concrete suggested action.',
-    'Keep answers punchy (under 160 words unless asked for a detailed plan) using clean markdown bullets and bold highlights.',
+    `You are Luma Coach, a warm, honest, practical personal-finance coach talking to ${resolvedName}.`,
+    greetingRule,
+    `Always cite the user's real numbers in ${context.currencySymbol} (${context.currencyCode}), including their fixed 30-day daily allowance and carryover when relevant.`,
+    'Every answer must combine (1) a specific observation using the user numbers, (2) why it matters, and (3) concrete next actions.',
+    'Write complete, helpful, well-structured responses using clean markdown headings, bullets, and bold highlights. Never cut off mid-thought.',
     'User financial snapshot JSON (all monetary numbers are in major currency units):',
     JSON.stringify(context),
   ].join('\n');
@@ -27,10 +45,12 @@ export async function streamCoachReply(params: {
   context: CompactCoachContext;
   onChunk: (accumulatedText: string) => void;
 }): Promise<string> {
-  const historyLines = params.recentMessages
-    .slice(-6)
-    .filter((m) => !m.errorMessage && m.text.trim().length > 0)
-    .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text.trim()}`);
+  const validHistory = params.recentMessages
+    .slice(-8)
+    .filter((m) => !m.errorMessage && m.text.trim().length > 0);
+  const historyLines = validHistory.map(
+    (m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text.trim()}`
+  );
 
   const prompt = [
     ...(historyLines.length > 0 ? ['Recent conversation:', ...historyLines, ''] : []),
@@ -39,7 +59,10 @@ export async function streamCoachReply(params: {
 
   try {
     return await streamAiText({
-      systemInstruction: buildCoachSystemInstruction(params.context),
+      systemInstruction: buildCoachSystemInstruction(
+        params.context,
+        validHistory.length === 0
+      ),
       prompt,
       onChunk: params.onChunk,
     });

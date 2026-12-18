@@ -205,3 +205,65 @@ export function useTransactions(
 
   return { transactions, loading, loadingMore, hasMore, hasPendingWrites, error, loadMore };
 }
+
+export interface UseTransactionsInRangeResult {
+  transactions: ExpenseTransaction[];
+  loading: boolean;
+  hasPendingWrites: boolean;
+  error: string | null;
+}
+
+/**
+ * Subscribes in real time (and offline cache) to all transactions in [startDate, endDate).
+ */
+export function useTransactionsInRange(
+  startDate: Date,
+  endDate: Date
+): UseTransactionsInRangeResult {
+  const uid = useAuthStore((state) => state.user?.uid);
+  const [transactions, setTransactions] = useState<ExpenseTransaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hasPendingWrites, setHasPendingWrites] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const startMs = startDate.getTime();
+  const endMs = endDate.getTime();
+
+  useEffect(() => {
+    const services = getFirebaseServices();
+    if (!uid || !services) {
+      return undefined;
+    }
+
+    const colRef = collection(services.firestore, 'users', uid, 'transactions');
+    const q = query(
+      colRef,
+      where('date', '>=', Timestamp.fromDate(new Date(startMs))),
+      where('date', '<', Timestamp.fromDate(new Date(endMs))),
+      orderBy('date', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        setHasPendingWrites(snapshot.metadata.hasPendingWrites);
+        setTransactions(snapshot.docs.map(mapTransactionDoc));
+        setLoading(false);
+        setError(null);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
+    return unsubscribe;
+  }, [endMs, startMs, uid]);
+
+  if (!uid) {
+    return { transactions: [], loading: false, hasPendingWrites: false, error: null };
+  }
+
+  return { transactions, loading, hasPendingWrites, error };
+}

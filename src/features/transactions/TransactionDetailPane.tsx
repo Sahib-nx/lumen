@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Calendar, ChevronLeft, ChevronRight, Landmark, Receipt, Trash2, Wallet } from 'lucide-react-native';
 
@@ -58,6 +58,7 @@ function TransactionDetailEditor({
   const [txDate, setTxDate] = useState<Date>(() => transaction.date.toDate());
   const [saveState, setSaveState] = useState<AppButtonState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const savingLockRef = useRef(false);
 
   const shiftDay = useCallback((delta: number) => {
     setTxDate((prev) => {
@@ -68,6 +69,7 @@ function TransactionDetailEditor({
   }, []);
 
   const handleSave = useCallback(() => {
+    if (savingLockRef.current) return;
     setErrorMessage(undefined);
     const minor = toMinorUnits(amountText, currency.minorMultiplier);
     if (minor <= 0) {
@@ -76,6 +78,7 @@ function TransactionDetailEditor({
       return;
     }
 
+    savingLockRef.current = true;
     setSaveState('loading');
     updateTransaction(transaction, {
       amount: minor,
@@ -98,6 +101,7 @@ function TransactionDetailEditor({
     setSaveState('success');
     showToast({ message: 'Transaction updated', variant: 'success' });
     setTimeout(() => {
+      savingLockRef.current = false;
       setSaveState('idle');
       onSaved?.();
     }, 500);

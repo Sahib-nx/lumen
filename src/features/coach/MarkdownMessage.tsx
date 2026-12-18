@@ -3,7 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/theme';
 
-function renderInlineSegments(line: string, keyPrefix: string, accentColor: string, codeBg: string, uiBold: string, monoFont: string) {
+function renderInlineSegments(
+  line: string,
+  keyPrefix: string,
+  accentColor: string,
+  codeBg: string,
+  uiBold: string,
+  monoFont: string
+) {
   const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((token, idx) => {
     const key = `${keyPrefix}_${idx}`;
@@ -48,6 +55,10 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
           return <View key={lineIdx} style={styles.spacer} />;
         }
 
+        if (line.trim().startsWith('```')) {
+          return null;
+        }
+
         const headingMatch = /^(#{1,3})\s+(.+)$/.exec(line);
         if (headingMatch) {
           const level = headingMatch[1]?.length ?? 2;
@@ -55,6 +66,7 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
           return (
             <Text
               key={lineIdx}
+              maxFontSizeMultiplier={2}
               style={[
                 styles.heading,
                 {
@@ -76,14 +88,50 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
           );
         }
 
+        const numberedMatch = /^\s*(\d+\.)\s+(.+)$/.exec(line);
+        if (numberedMatch) {
+          return (
+            <View key={lineIdx} style={styles.bulletRow}>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.numberedIndex,
+                  { color: theme.colors.accent, fontFamily: theme.fontFamilies.uiSemiBold },
+                ]}
+              >
+                {numberedMatch[1]}
+              </Text>
+              <Text
+                maxFontSizeMultiplier={2}
+                style={[
+                  styles.bulletBody,
+                  { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular },
+                ]}
+              >
+                {renderInlineSegments(
+                  numberedMatch[2] ?? '',
+                  `n_${lineIdx}`,
+                  theme.colors.accent,
+                  theme.colors.surfaceSecondary,
+                  theme.fontFamilies.uiSemiBold,
+                  theme.fontFamilies.displayMedium
+                )}
+              </Text>
+            </View>
+          );
+        }
+
         const bulletMatch = /^\s*[-*•]\s+(.+)$/.exec(line);
         if (bulletMatch) {
           return (
             <View key={lineIdx} style={styles.bulletRow}>
-              <Text style={[styles.bulletDot, { color: theme.colors.accent }]}>•</Text>
+              <Text maxFontSizeMultiplier={2} style={[styles.bulletDot, { color: theme.colors.accent }]}>
+                •
+              </Text>
               <Text
+                maxFontSizeMultiplier={2}
                 style={[
-                  styles.body,
+                  styles.bulletBody,
                   { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular },
                 ]}
               >
@@ -103,8 +151,9 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
         return (
           <Text
             key={lineIdx}
+            maxFontSizeMultiplier={2}
             style={[
-              styles.body,
+              styles.paragraphBody,
               { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiRegular },
             ]}
           >
@@ -124,10 +173,12 @@ export function MarkdownMessage({ text }: MarkdownMessageProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 4 },
+  container: { gap: 5, minWidth: 0 },
   spacer: { height: 4 },
-  heading: { marginTop: 2, marginBottom: 2, letterSpacing: -0.3 },
-  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 2 },
-  bulletDot: { fontSize: 15, lineHeight: 21 },
-  body: { flex: 1, fontSize: 14, lineHeight: 21 },
+  heading: { marginTop: 2, marginBottom: 2, letterSpacing: -0.3, flexShrink: 1 },
+  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 2, minWidth: 0 },
+  bulletDot: { fontSize: 15, lineHeight: 21, flexShrink: 0 },
+  numberedIndex: { fontSize: 14, lineHeight: 21, flexShrink: 0, fontVariant: ['tabular-nums'] },
+  bulletBody: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 21 },
+  paragraphBody: { fontSize: 14, lineHeight: 21, flexShrink: 1 },
 });

@@ -6,11 +6,13 @@ import {
   launchApkInstaller,
 } from './apkInstaller';
 import {
+  checkAndSyncExpoOta,
   compareManifestWithInstalled,
   fetchLatestManifest,
   getInstalledVersionInfo,
   markUpdateCheckRun,
   shouldRunScheduledUpdateCheck,
+  UpdateCheckOfflineError,
   type LatestManifest,
   type UpdateCheckStatus,
 } from './updateManifest';
@@ -24,6 +26,8 @@ interface UpdaterStoreState {
   phase: DownloadPhase;
   progress: number;
   errorMessage: string | null;
+  offlineNotice: string | null;
+  otaReadyToReload: boolean;
   dismissedOptional: boolean;
   checkForUpdates: (options?: { force?: boolean }) => Promise<UpdateCheckStatus>;
   downloadAndInstall: () => Promise<void>;
@@ -39,6 +43,8 @@ export const useUpdaterStore = create<UpdaterStoreState>((set, get) => ({
   phase: 'idle',
   progress: 0,
   errorMessage: null,
+  offlineNotice: null,
+  otaReadyToReload: false,
   dismissedOptional: false,
 
   checkForUpdates: async (options = {}) => {
@@ -53,21 +59,36 @@ export const useUpdaterStore = create<UpdaterStoreState>((set, get) => ({
     }
 
     activeCheckPromise = (async () => {
-      set({ checking: true, errorMessage: null });
+      set({ checking: true, errorMessage: null, offlineNotice: null });
       try {
-        const manifest = await fetchLatestManifest();
+        const [manifest, otaResult] = await Promise.all([
+          fetchLatestManifest(),
+          options.force
+            ? checkAndSyncExpoOta()
+            : Promise.resolve({ justUpdated: false, updateDownloaded: false, offline: false }),
+        ]);
         markUpdateCheckRun();
         const status = compareManifestWithInstalled(installed.versionCode, manifest);
         set({
           checking: false,
           manifest,
           status,
+          offlineNotice: null,
+          otaReadyToReload: get().otaReadyToReload || otaResult.updateDownloaded,
           dismissedOptional: options.force ? false : get().dismissedOptional,
         });
         return status;
       } catch (error: unknown) {
+        if (error instanceof UpdateCheckOfflineError) {
+          set({
+            checking: false,
+            errorMessage: null,
+            offlineNotice: options.force ? error.message : null,
+          });
+          return get().status;
+        }
         const msg = error instanceof Error ? error.message : 'Unable to check updates.';
-        set({ checking: false, errorMessage: options.force ? msg : null });
+        set({ checking: false, errorMessage: options.force ? msg : null, offlineNotice: null });
         return get().status;
       } finally {
         activeCheckPromise = null;

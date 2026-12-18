@@ -34,7 +34,6 @@ export function AiBarStatusBanner({
         ]}
       >
         <Text
-          numberOfLines={2}
           style={[styles.statusText, { color: theme.colors.coral, fontFamily: theme.fontFamilies.uiMedium }]}
         >
           {errorBanner.message}
