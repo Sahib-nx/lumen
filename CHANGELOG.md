@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/Sahib-nx/lumen/compare/v1.7.0...v1.8.0) (2026-12-18)
+
+### Features
+
+* fix updater timeout, align Gemini chat, and enable voice/camera AI expense actions ([aafe193](https://github.com/Sahib-nx/lumen/commit/aafe1936aa2be7624555825faff96d505d5e278a))
+
 ## [1.7.0](https://github.com/Sahib-nx/lumen/compare/v1.6.3...v1.7.0) (2026-12-18)
 
 ### Features
