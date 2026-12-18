@@ -1,3 +1,9 @@
+## [1.7.0](https://github.com/Sahib-nx/lumen/compare/v1.6.3...v1.7.0) (2026-12-18)
+
+### Features
+
+* fix updater, voice, chat, 30-day budget, daily pulse, and CI ([a2d7159](https://github.com/Sahib-nx/lumen/commit/a2d71596d1c61d29c537dcab6955c4ff21879f69))
+
 ## [1.6.3](https://github.com/Sahib-nx/lumen/compare/v1.6.2...v1.6.3) (2026-12-16)
 
 ### Bug Fixes
