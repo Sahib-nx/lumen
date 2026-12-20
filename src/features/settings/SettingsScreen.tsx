@@ -13,6 +13,7 @@ import { AboutUpdateCard } from '@/features/settings/AboutUpdateCard';
 import { AppLockSettingsCard } from '@/features/settings/AppLockSettingsCard';
 import { DataPrivacySettingsCard } from '@/features/settings/DataPrivacySettingsCard';
 import { GeminiSettingsCards } from '@/features/settings/GeminiSettingsCards';
+import { LumaVoiceSettingsCard } from '@/features/settings/LumaVoiceSettingsCard';
 import { NotificationsSettingsCard } from '@/features/settings/NotificationsSettingsCard';
 import { seedStressTransactions } from '@/features/transactions/stressSeeder';
 import { showToast } from '@/lib/toastStore';
@@ -100,6 +101,8 @@ export default function SettingsScreen() {
         <NotificationsSettingsCard />
 
         <GeminiSettingsCards />
+
+        <LumaVoiceSettingsCard />
 
         <Card>
           <Text maxFontSizeMultiplier={2} style={[styles.cardTitle, { color: theme.colors.textPrimary, fontFamily: theme.fontFamilies.uiSemiBold }]}>

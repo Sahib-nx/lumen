@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#060310">
+<title>Voice Core</title>
+<style>
+:root{--bg:#060310;--ink:#e9d5ff;--dim:#a78bfa;--glass:rgba(255,255,255,.06);--edge:rgba(216,190,255,.18);color-scheme:dark;box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block}
+.hud{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+#eq{width:240px;height:34px;filter:drop-shadow(0 0 8px rgba(168,85,247,.85));transition:opacity .25s,filter .25s}
+#eq.dim{opacity:.38;filter:drop-shadow(0 0 3px rgba(168,85,247,.35))}
+#label{font-size:11px;font-weight:500;letter-spacing:.68em;padding-left:.68em;text-transform:uppercase;opacity:.88;text-shadow:0 0 12px rgba(168,85,247,.9);transition:opacity .22s}
+.sw{display:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="hud"><canvas id="eq" width="480" height="68"></canvas><div id="label">Idle</div></div>
+<!--VENDOR_SCRIPTS-->
+<script>
+(()=>{
+const postRN=(msg)=>{try{if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){window.ReactNativeWebView.postMessage(JSON.stringify(msg));}}catch(_){}};
+if(typeof THREE==='undefined'){postRN({type:'webgl_error',message:'Three.js failed to load.'});return;}
+
+const T=THREE,COARSE=matchMedia('(pointer:coarse)').matches,clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+/* ===== REAL AUDIO-DRIVEN STATE (CONTROLLED BY REACT NATIVE) =====
+   Supported states: 'idle' | 'connecting' | 'listening' | 'thinking' | 'talking' | 'interrupted' | 'muted' | 'error'
+   audioLevel: strictly driven by real mic RMS (when listening) or playback RMS (when talking). Never simulated. */
+let assistantState='idle',audioLevel=0,paused=false,disposed=false;
+
+let renderer,rt,composer,bloom;
+try{
+ renderer=new T.WebGLRenderer({canvas:document.getElementById('gl'),antialias:false,powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+ renderer.setClearColor(0x060310,1);
+}catch(err){
+ postRN({type:'webgl_error',message:String(err&&err.message||err||'WebGL initialization failed')});
+ return;
+}
+
+const canvas=document.getElementById('gl');
+canvas.addEventListener('webglcontextlost',(e)=>{e.preventDefault();postRN({type:'webgl_error',message:'WebGL context lost'});},false);
+
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(45,1,.1,100);
+const U={uT:{value:0},uL:{value:0},uTk:{value:0},uTh:{value:0},uMt:{value:0},uLv:{value:0},uLt:{value:0},uFl:{value:0},uRp:{value:0},uPh:{value:0},uAng:{value:0},uPx:{value:renderer.getPixelRatio()},uRes:{value:new T.Vector2(1,1)}};
+const C={v:[.6,.4,1],m:[1,.35,.85],g:[1,.68,.25],w:[.93,.88,1]},col=k=>new T.Vector3(...C[k]);
+const add=(vs,fs,u,extra)=>new T.ShaderMaterial(Object.assign({uniforms:{...U,...u},vertexShader:vs,fragmentShader:fs,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide},extra));
+
+const NZ=`float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<4;i++){s+=a*vn(p);p=m*p;a*=.5;}return s;}`.replace('i<4','i<'+(COARSE?3:4));
+
+/* 1 — volumetric plasma / nebula backdrop (domain-warped fBm) */
+const bd=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,depthTest:false,depthWrite:false,
+vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}`,
+fragmentShader:`uniform float uT,uL,uTk,uTh,uMt,uLt,uPh,uFl;uniform vec2 uRes;varying vec2 vUv;`+NZ+`
+void main(){
+ vec2 p=(vUv-.5)*vec2(uRes.x/uRes.y,1.)*2.;
+ float r=length(p),t=uFl,sp=1.;
+ float w=sin(r*6.-uPh)*(.05+.1*uLt+.08*uTk+.07*uTh)*exp(-r*.5);
+ vec2 q=p*1.15+normalize(p+.0001)*w;
+ vec2 a=vec2(fbm(q+vec2(0.,t*sp)),fbm(q+vec2(5.2,1.3)-t*sp));
+ vec2 b=vec2(fbm(q+3.*a+vec2(1.7,9.2)+t*1.5*sp),fbm(q+3.*a+vec2(8.3,2.8)-t*1.2*sp));
+ float f=fbm(q+3.5*b);
+ vec3 c=mix(vec3(.024,.012,.063),vec3(.298,.114,.576),smoothstep(.1,.9,f));
+ c=mix(c,vec3(.62,.22,.9),smoothstep(.6,1.,f*f*2.4)*.45);
+ c+=vec3(.55,.3,1.)*pow(1.-abs(f*2.-1.),7.)*.22*(1.+.4*uTk+.5*uLt+.35*uTh);
+ c+=vec3(.88,.58,.22)*exp(-r*r*1.1)*uTh*.16;
+ c+=vec3(.35,.12,.75)*exp(-r*r*.8)*(.4+.2*uL+.25*uTk+.3*uLt+.18*uTh);
+ c*=1.-.38*uMt;
+ c*=1.-.6*smoothstep(.7,2.,r);
+ c+=(hash(vUv*uRes+uT)-.5)*.02;
+ gl_FragColor=vec4(max(c,0.),1.);}`}));
+bd.frustumCulled=false;bd.renderOrder=-10;scene.add(bd);
+
+/* 4 — full-width flowing light streams */
+const SV=`uniform float uT,uL,uTk,uTh,uLt,uLen,uY,uA,uO,uZ,uW;varying float vU,vV;
+void main(){float x=position.x*uLen,u=position.x+.5,env=sin(u*3.14159),g=1.+uL*.4+uTk*.3+uTh*.22+uLt*.5;
+ float y=uY+uA*g*(sin(x*.42+uT*.3+uO)+.5*sin(x*.85-uT*.45+uO*2.)+.25*sin(x*1.7+uT*.7+uO*3.));
+ y+=uL*.1*sin(x*2.4-uT*4.+uO)*exp(-x*x*.02);
+ y+=uLt*.12*sin(x*1.6-uT*3.)*exp(-x*x*.05);
+ float z=uZ*sin(x*.33+uO*1.7+uT*.15);
+ vec3 pos=vec3(x,y+position.y*uW*(.3+.7*env)*(1.+uLt*.25),z);
+ vU=u;vV=position.y*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);}`;
+const SF=`uniform float uT,uO,uI,uLt,uL,uMt;uniform vec3 uC1,uC2;varying float vU,vV;
+void main(){float d=abs(vV),core=exp(-d*d*9.),halo=exp(-d*d*2.2)*.3*smoothstep(1.,.7,d);
+ float fl=.6+.4*sin(vU*22.-uT*1.4+uO*5.)*sin(vU*6.+uT*.5+uO),fd=sin(vU*3.14159);fd*=fd;
+ vec3 c=mix(uC1,uC2,.5+.5*sin(vU*6.+uO*2.+uT*.25));
+ gl_FragColor=vec4(c*(core+halo)*fl*fd*uI*(1.+uLt*.3+uL*.12)*(1.-.5*uMt),1.);}`;
+const sg=new T.PlaneGeometry(1,1,COARSE?200:360,1),cs=['v','m','w'],cs2=['m','g','v'];
+for(let i=0;i<9;i++){
+ const m=new T.Mesh(sg,add(SV,SF,{uLen:{value:28},uY:{value:(i%3-1)*.9+Math.sin(i*2.1)*.3},uA:{value:.45+.35*((i*37)%10)/10},uO:{value:i*.9+(i%3)*.25},uZ:{value:1.2+(i%2)*.6},uW:{value:.06+.05*((i*13)%7)/7},uI:{value:.85+.2*(i%3)},uC1:{value:col(cs[i%3])},uC2:{value:col(cs2[i%3])}}));
+ m.frustumCulled=false;scene.add(m);
+}
+
+/* 3 — orbital twisted energy ribbons */
+const RV=`uniform float uT,uL,uTk,uTh,uLt,uR,uWd,uTw,uSp,uO;varying float vU,vV;
+void main(){float u=position.x+.5,th=u*6.2831853;
+ float R=uR*(1.-.12*uL-.05*uTh+.03*sin(uT*.9+uO));
+ R*=1.+.05*sin(th*3.+uT*.8+uO)+uLt*.04*sin(th*5.-uT*2.5)+uTh*.03*sin(th*4.-uT*2.2+uO);
+ vec3 er=vec3(cos(th),sin(th),0.);
+ float ph=uTw*th+uT*uSp+uO;
+ vec3 w=cos(ph)*er+sin(ph)*vec3(0.,0.,1.);
+ vec3 pos=er*R+w*position.y*uWd*(1.+uLt*.25+uTk*.15+uTh*.12);
+ vU=u;vV=position.y*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);}`;
+const RF=`uniform float uT,uI,uLt,uL,uTk,uTh,uMt,uO,uRp;uniform vec3 uC1,uC2;varying float vU,vV;
+void main(){float d=abs(vV),core=exp(-d*d*5.)*.5+exp(-d*d*30.);
+ float pu=.5+.5*sin(vU*12.566371-uRp+uO*3.);
+ vec3 c=mix(uC1,uC2,.5+.5*sin(vU*12.566371+uT*.4+uO));
+ c=mix(c,vec3(1.,.74,.32),uTh*.25*(.5+.5*sin(vU*6.2831853-uT*1.8)));
+ gl_FragColor=vec4(c*core*(.25+.75*pu*pu)*uI*(.6+uL*.12+uTk*.18+uTh*.2+uLt*.3)*(1.-.45*uMt),1.);}`;
+const rg=new T.PlaneGeometry(1,1,COARSE?180:320,1),rings=[];
+[[1.30,.16,1,.6,1.1,.2,.30,'v','m',1],[1.62,.22,2,-.5,.4,1.0,-.22,'m','g',.9],[1.95,.12,1,.8,-.8,.6,.18,'v','w',.8],[1.22,.10,3,.7,.2,-1.1,.40,'g','m',1],
+ [2.25,.28,2,.4,1.3,-.4,-.14,'v','m',.6],[1.50,.07,1,-1,-.3,.3,.50,'w','g',1.1],[2.65,.18,3,.3,.7,1.2,.10,'m','v',.5],[1.78,.09,2,1.1,-1.2,-.7,-.30,'g','w',.8]
+].forEach((d,i)=>{
+ const m=new T.Mesh(rg,add(RV,RF,{uR:{value:d[0]},uWd:{value:d[1]},uTw:{value:d[2]},uSp:{value:d[3]},uO:{value:i*1.3},uI:{value:d[9]},uC1:{value:col(d[7])},uC2:{value:col(d[8])}}));
+ m.rotation.set(d[4],0,d[5]);m.frustumCulled=false;
+ const g=new T.Group();g.add(m);g.rotation.y=i*.8;scene.add(g);rings.push({g,s:d[6]});
+});
+
+/* 2 — luminous core: dark portal disc, Fresnel gold rim, swirling particle cloud, white-violet glow */
+const orb=new T.Group();
+const dark=new T.Mesh(new T.SphereGeometry(.99,48,32),new T.MeshBasicMaterial({color:0x0a0420,transparent:true,opacity:.94}));dark.renderOrder=-5;
+const shell=new T.Mesh(new T.SphereGeometry(1.02,96,64),add(
+`varying vec3 vN,vV,vP;void main(){vP=position;vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`,
+`uniform float uT,uI,uLt,uL,uTk,uTh,uMt;varying vec3 vN,vV,vP;
+void main(){float f=1.-max(dot(normalize(vN),normalize(vV)),0.),ang=atan(vP.y,vP.x);
+ float fl=.85+.15*sin(ang*7.+uT*2.1)+.12*sin(ang*13.-uT*3.3)+uLt*.12*sin(ang*4.+uT*3.)+uTh*.16*sin(ang*3.-uT*4.2);
+ vec3 gold=mix(vec3(.98,.42,.08),vec3(1.,.7,.15),.5+.5*sin(ang*2.+uT*.6));
+ vec3 c=gold*pow(f,3.2)*fl*uI*1.5+vec3(.5,.2,.95)*pow(f,1.4)*.18+vec3(1.,.8,.5)*pow(f,14.)*.8*uI;
+ gl_FragColor=vec4(c*(1.-.55*uMt),1.);}`,{uI:{value:1}},{side:T.FrontSide}));shell.renderOrder=2;
+
+const N=COARSE?5200:9000,pp=new Float32Array(N*3),pr=new Float32Array(N*4);
+for(let i=0;i<N;i++){const z=Math.random()*2-1,a=Math.random()*6.2832,s=Math.sqrt(1-z*z);
+ pp.set([s*Math.cos(a),z,s*Math.sin(a)],i*3);pr.set([Math.pow(Math.random(),.55),Math.random(),Math.random(),Math.random()],i*4);}
+const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(pp,3));pg.setAttribute('aR',new T.BufferAttribute(pr,4));
+const pts=new T.Points(pg,add(
+`attribute vec4 aR;uniform float uT,uAng,uL,uTk,uTh,uLv,uLt,uPx;varying float vK;
+void main(){float k=aR.x;float R=(.04+.9*k)*(1.+.035*sin(uT*.9+aR.y*6.)+uLv*(.02+.02*aR.w)+uL*.04-.06*uTh);
+ vec3 p=position*R;
+ float a=uAng*(.35+aR.y*.9)/(.25+k*1.1);float c=cos(a),s=sin(a);p.xz=mat2(c,-s,s,c)*p.xz;
+ float b=uAng*.18*(aR.z-.5)+sin(uT*.3+aR.w*6.)*.2;c=cos(b);s=sin(b);p.yz=mat2(c,-s,s,c)*p.yz;
+ p+=.03*vec3(sin(uT*1.3+aR.y*40.),cos(uT*1.1+aR.z*40.),sin(uT*.9+aR.w*40.))*(1.+uTk*.8+uLt*.8+uTh*1.1);
+ vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+ gl_PointSize=(1.4+3.2*aR.z)*(1.+(1.-k)*1.6+uTk*.25+uLt*.25+uTh*.15)*uPx*(5.2/-mv.z);vK=k;}`,
+`uniform float uMt,uTh;varying float vK;void main(){float d=length(gl_PointCoord-.5)*2.,a=smoothstep(1.,0.,d);a*=a;
+ vec3 c=mix(vec3(.93,.85,1.),vec3(.55,.28,1.),smoothstep(0.,.75,vK));c=mix(c,vec3(1.,.6,.25),smoothstep(.82,1.,vK)*.6+uTh*.25*(1.-vK));
+ gl_FragColor=vec4(c*a*(1.5-vK*1.1)*(1.-.5*uMt),1.);}`,{},{depthTest:false}));pts.frustumCulled=false;pts.renderOrder=5;
+orb.add(dark,shell,pts);
+
+const glow=new T.Mesh(new T.PlaneGeometry(1,1),add(
+`uniform float uS;varying vec2 vP;void main(){vP=position.xy*2.;gl_Position=projectionMatrix*(modelViewMatrix*vec4(0.,0.,0.,1.)+vec4(position.xy*uS,0.,0.));}`,
+`uniform float uBr,uMt,uTh;varying vec2 vP;void main(){float d=length(vP);
+ vec3 c=vec3(1.,.97,1.)*exp(-d*d*90.)*1.8+vec3(.78,.55,1.)*exp(-d*d*14.)*.8+vec3(.45,.2,.95)*exp(-d*3.)*.28*smoothstep(1.,.5,d);
+ c+=vec3(1.,.72,.3)*exp(-d*d*26.)*uTh*.45;
+ gl_FragColor=vec4(c*uBr*(1.-.55*uMt),1.);}`,{uS:{value:4},uBr:{value:1}},{depthTest:false}));glow.frustumCulled=false;glow.renderOrder=6;
+scene.add(orb,glow);
+
+/* post: HDR bloom */
+rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:COARSE?0:4});
+composer=new T.EffectComposer(renderer,rt);
+composer.addPass(new T.RenderPass(scene,camera));
+bloom=new T.UnrealBloomPass(new T.Vector2(4,4),.9,.7,.28);composer.addPass(bloom);
+
+function resize(){
+ const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+ const pr=Math.max(1,Math.min(devicePixelRatio||1,COARSE?1.5:1.5,Math.sqrt((COARSE?1.5e6:4e6)/(w*h))));
+ renderer.setPixelRatio(pr);U.uPx.value=pr;
+ renderer.setSize(w,h,false);composer.setPixelRatio(pr);composer.setSize(w,h);
+ camera.aspect=w/h;camera.position.z=Math.max(6.5,4.4/camera.aspect);camera.updateProjectionMatrix();U.uRes.value.set(w,h);
+}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,250));resize();
+
+/* HUD: state label and equalizer line driven ONLY by real audioLevel */
+const label=document.getElementById('label'),eq=document.getElementById('eq'),ex=eq.getContext('2d');
+/* target weights: [listening, talking, thinking, muted] */
+const tgt={
+ idle:[0,0,0,0],
+ connecting:[0,0,.65,0],
+ listening:[1,0,0,0],
+ thinking:[0,0,1,0],
+ talking:[0,1,0,0],
+ interrupted:[.6,0,0,0],
+ muted:[0,0,0,1],
+ error:[0,0,0,.85]
+};
+const defaultLabels={
+ idle:'Idle',
+ connecting:'Connecting',
+ listening:'Listening',
+ thinking:'Thinking',
+ talking:'Speaking',
+ interrupted:'Listening',
+ muted:'Muted',
+ error:'Paused'
+};
+const sm={l:0,tk:0,th:0,mt:0,lv:0,lt:0,ph:0,ang:0,fl:0,rp:0};
+let interruptFlash=0;
+
+function setState(s,customLabel){
+ if(!tgt[s])return;
+ const changed=s!==assistantState;
+ assistantState=s;
+ if(s==='interrupted'){interruptFlash=1;}
+ if(s!=='listening'&&s!=='talking'){audioLevel=0;}
+ eq.classList.toggle('dim',s==='muted'||s==='error');
+ const nextText=customLabel||defaultLabels[s]||s;
+ if(changed||label.textContent!==nextText){
+  label.style.opacity=0;
+  setTimeout(()=>{label.textContent=nextText;label.style.opacity=s==='muted'?.58:.88;},140);
+ }
+}
+
+function drawEq(t){
+ const W=eq.width,H=eq.height,n=44;ex.clearRect(0,0,W,H);
+ const g=ex.createLinearGradient(0,0,W,0);
+ if(assistantState==='thinking'||assistantState==='connecting'){
+  g.addColorStop(0,'rgba(255,190,85,0)');g.addColorStop(.5,'rgba(255,220,145,.95)');g.addColorStop(1,'rgba(255,190,85,0)');
+ }else if(assistantState==='muted'||assistantState==='error'){
+  g.addColorStop(0,'rgba(167,139,250,0)');g.addColorStop(.5,'rgba(196,181,253,.42)');g.addColorStop(1,'rgba(167,139,250,0)');
+ }else{
+  g.addColorStop(0,'rgba(167,139,250,0)');g.addColorStop(.5,'rgba(243,232,255,1)');g.addColorStop(1,'rgba(167,139,250,0)');
+ }
+ ex.strokeStyle=g;ex.lineWidth=4;ex.lineCap='round';
+ const isAudioState=assistantState==='listening'||assistantState==='talking';
+ const amp=assistantState==='muted'||assistantState==='error'
+  ?.04
+  :assistantState==='thinking'||assistantState==='connecting'
+   ?.18+.06*Math.sin(t*3.2)
+   :isAudioState
+    ?.05+.95*clamp(sm.lv*1.45,0,1)
+    :.05;
+ for(let i=0;i<n;i++){
+  const x=(i+.5)/n*W,e=Math.sin(Math.PI*(i+.5)/n);
+  const shape=assistantState==='thinking'||assistantState==='connecting'
+   ?.45+.55*Math.pow(.5+.5*Math.sin(i*.48-t*4.2),2)
+   :isAudioState
+    ?.28+.72*(.5+.5*Math.sin(i*1.9+t*7)*Math.sin(i*.6-t*3.3+1))
+    :.2;
+  const h=Math.max(2,H*.5*amp*e*shape);
+  ex.beginPath();ex.moveTo(x,H/2-h);ex.lineTo(x,H/2+h);ex.stroke();
+ }
+}
+
+const clock=new T.Clock();
+function renderFrame(){
+ if(disposed||paused)return;
+ const dt=Math.min(clock.getDelta(),.05),t=(U.uT.value+=dt);
+ const activeLevel=(assistantState==='listening'||assistantState==='talking')?audioLevel:0;
+ const tg=tgt[assistantState]||tgt.idle,k=1-Math.exp(-dt*3.2);
+ sm.l+=(tg[0]-sm.l)*k;
+ sm.tk+=(tg[1]-sm.tk)*k;
+ sm.th+=(tg[2]-sm.th)*k;
+ sm.mt+=(tg[3]-sm.mt)*k;
+ interruptFlash=Math.max(0,interruptFlash-dt*3.2);
+ sm.lv+=(activeLevel-sm.lv)*(activeLevel>sm.lv?1-Math.exp(-dt*16):1-Math.exp(-dt*6));
+ sm.lt+=clamp((activeLevel-sm.lt)*(activeLevel>sm.lt?1-Math.exp(-dt*4):1-Math.exp(-dt*2)),-dt*.8,dt*1);
+ sm.ph+=dt*(1.1+sm.l*.55+sm.tk*.9+sm.th*1.45+sm.lt*1.2-sm.mt*.55);
+ sm.fl+=dt*.06*(1+sm.l*.3+sm.tk*.5+sm.th*.85-sm.mt*.5);
+ sm.rp+=dt*(1.15+sm.l*1.1+sm.tk*1.5+sm.th*2.0-sm.mt*.55);
+ sm.ang+=dt*(.24+sm.l*.12+sm.tk*.22+sm.th*.55+sm.lt*.25-sm.mt*.14);
+ U.uL.value=sm.l;U.uTk.value=sm.tk;U.uTh.value=sm.th;U.uMt.value=sm.mt;
+ U.uLv.value=sm.lv;U.uLt.value=sm.lt;U.uFl.value=sm.fl;U.uRp.value=sm.rp;U.uPh.value=sm.ph;U.uAng.value=sm.ang;
+ const br=.5+.5*Math.sin(t*.85);
+ const thinkPulse=.5+.5*Math.sin(t*3.1);
+ const sc=1+.028*br*(1-(sm.l+sm.tk+sm.th)*.55)+.04*sm.l+.03*sm.tk+.03*sm.th*thinkPulse+.025*sm.lv+.02*sm.lt+.045*interruptFlash-.03*sm.mt;
+ orb.scale.setScalar(sc);
+ glow.material.uniforms.uS.value=4*sc;
+ glow.material.uniforms.uBr.value=(.8+.32*br+.1*sm.l+.08*sm.tk+.14*sm.th*thinkPulse+.18*sm.lt+.2*interruptFlash)*(1-.4*sm.mt);
+ shell.material.uniforms.uI.value=(.8+.22*br+.08*sm.l+.1*sm.tk+.18*sm.th*thinkPulse+.16*sm.lt)*(1-.42*sm.mt);
+ rings.forEach(r=>r.g.rotation.y+=dt*r.s*(1+sm.l*1.4+sm.tk*1.2+sm.th*2.2+sm.lv*2.2-sm.mt*.55));
+ bloom.strength=(.78+.05*sm.l+.08*sm.tk+.1*sm.th+.12*sm.lt)*(1-.3*sm.mt);
+ drawEq(t);composer.render();
+}
+
+function setPaused(next){
+ paused=!!next;
+ if(paused){renderer.setAnimationLoop(null);}
+ else if(!disposed){clock.getDelta();renderer.setAnimationLoop(renderFrame);}
+}
+
+document.addEventListener('visibilitychange',()=>{setPaused(document.hidden);});
+
+window.lumaOrb={
+ receive(msg){
+  if(!msg||typeof msg!=='object')return;
+  if(msg.type==='state'){setState(msg.state,msg.label);}
+  else if(msg.type==='level'){
+   if(assistantState==='listening'||assistantState==='talking'){audioLevel=clamp(Number(msg.level)||0,0,1);}
+   else{audioLevel=0;}
+  }else if(msg.type==='pause'){setPaused(!!msg.paused);}
+ },
+ setState,
+ setAudioLevel(v){audioLevel=(assistantState==='listening'||assistantState==='talking')?clamp(Number(v)||0,0,1):0;},
+ dispose(){
+  disposed=true;
+  paused=true;
+  renderer.setAnimationLoop(null);
+  try{rt.dispose();renderer.dispose();}catch(_){}
+ }
+};
+
+renderer.setAnimationLoop(renderFrame);
+postRN({type:'ready'});
+})();
+</script>
+</body>
+</html>

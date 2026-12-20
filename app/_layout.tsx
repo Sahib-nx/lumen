@@ -8,7 +8,7 @@ import {
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
@@ -18,6 +18,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppLockGate, EnvConfigErrorScreen, ToastHost } from '@/components';
 import { SplashFadeOverlay } from '@/components/SplashFadeOverlay';
 import { startAuthListener, useAuthStore } from '@/features/auth/authStore';
+import { useWakeWordLifecycle } from '@/features/luma-voice/useWakeWordLifecycle';
 import {
   extractSharedImageFile,
   usePendingShareStore,
@@ -82,6 +83,15 @@ function AppShell() {
     fontsReady && (!envValidation.ok || Boolean(firebaseInitError) || authInitialized);
 
   useAppUpdaterLifecycle(appReady && envValidation.ok && !firebaseInitError);
+
+  useWakeWordLifecycle({
+    enabled: Boolean(authUser) && onboardingDone && appReady && envValidation.ok && !firebaseInitError,
+    onDetected: () => {
+      if ((segments[0] as string) !== 'luma-voice') {
+        router.push('/luma-voice' as Href);
+      }
+    },
+  });
 
   useEffect(() => {
     if (appReady) {
@@ -180,6 +190,10 @@ function AppShell() {
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen
+          name="luma-voice"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+        />
         <Stack.Screen name="connect-gemini" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="share-preview" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="purchase-check" options={{ headerShown: false }} />

@@ -3,13 +3,15 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import packageJson from './package.json';
 import { calculateAndroidVersionCode } from './plugins/versionCode';
 
-function extractEasProjectId(updatesUrl?: string): string | undefined {
+const DEFAULT_EAS_PROJECT_ID = 'c513d0fd-e525-4d73-a524-960d5c1d366d';
+
+function extractEasProjectId(updatesUrl?: string): string {
   const explicit = process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
   if (explicit) {
     return explicit;
   }
   const match = updatesUrl ? /u\.expo\.dev\/([0-9a-f-]+)/i.exec(updatesUrl) : null;
-  return match?.[1];
+  return match?.[1] ?? DEFAULT_EAS_PROJECT_ID;
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
@@ -135,6 +137,24 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       [
+        'react-native-nitro-wakeword',
+        {
+          microphonePermission:
+            'Allow Lumen to listen locally for "Hey Luma" while the app is open or when you enable background listening.',
+          iosBackgroundAudio: false,
+          androidForegroundService: false,
+          modelsDir: 'assets/wakeword',
+        },
+      ],
+      [
+        'react-native-audio-api',
+        {
+          iosBackgroundMode: false,
+          androidForegroundService: false,
+          androidPermissions: ['android.permission.RECORD_AUDIO'],
+        },
+      ],
+      [
         'expo-share-intent',
         {
           androidIntentFilters: ['image/*'],
@@ -144,6 +164,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       './plugins/withLumenBrandAssets',
       './plugins/withAndroidSigning',
       './plugins/withApkInstaller',
+      './plugins/withLumaBackgroundWakeWord',
     ],
     experiments: {
       typedRoutes: true,
