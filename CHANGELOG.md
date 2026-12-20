@@ -1,3 +1,9 @@
+## [1.9.0](https://github.com/Sahib-nx/lumen/compare/v1.8.0...v1.9.0) (2026-12-20)
+
+### Features
+
+* add Luma Live voice assistant with background and auto-open Hey Luma ([a3914cd](https://github.com/Sahib-nx/lumen/commit/a3914cd7dc0f4f34554ca16fb4b2eaad8c23c3ae))
+
 ## [1.8.0](https://github.com/Sahib-nx/lumen/compare/v1.7.0...v1.8.0) (2026-12-18)
 
 ### Features
