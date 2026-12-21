@@ -1,3 +1,9 @@
+## [1.10.0](https://github.com/Sahib-nx/lumen/compare/v1.9.0...v1.10.0) (2026-12-21)
+
+### Features
+
+* issue-resolved, luma live ([c1b49e0](https://github.com/Sahib-nx/lumen/commit/c1b49e02d07304724bb28e0ed14fe514495281bf))
+
 ## [1.9.0](https://github.com/Sahib-nx/lumen/compare/v1.8.0...v1.9.0) (2026-12-20)
 
 ### Features
