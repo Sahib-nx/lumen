@@ -1,3 +1,9 @@
+## [1.12.0](https://github.com/Sahib-nx/lumen/compare/v1.11.0...v1.12.0) (2026-12-23)
+
+### Features
+
+* optimzed-voice-orb ([7ba7e8b](https://github.com/Sahib-nx/lumen/commit/7ba7e8b61ab341d7c49ba9d5174becca2f616921))
+
 ## [1.11.0](https://github.com/Sahib-nx/lumen/compare/v1.10.0...v1.11.0) (2026-12-23)
 
 ### Features
