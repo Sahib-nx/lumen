@@ -40,7 +40,7 @@ function createHarness(opts: {
   noiseThinkingTimeoutMs?: number;
 } = {}) {
   let liveCallbacks: GeminiLiveCallbacks | null = null;
-  let micChunkCb: ((b64: string, lvl: number) => void) | null = null;
+  let micChunkCb: ((b64: string, lvl: number, durationMs?: number) => void) | null = null;
   let micLevelCb: ((lvl: number) => void) | null = null;
   let speakingChangeCb: ((speaking: boolean) => void) | null = null;
   let outputLevelCb: ((lvl: number) => void) | null = null;
@@ -76,10 +76,15 @@ function createHarness(opts: {
 
   const audioInput = {
     ensurePermission: jest.fn(async () => true),
-    start: jest.fn(async (cbs: { onPcmChunkBase64: (b64: string, lvl: number) => void; onLevel: (lvl: number) => void }) => {
-      micChunkCb = cbs.onPcmChunkBase64;
-      micLevelCb = cbs.onLevel;
-    }),
+    start: jest.fn(
+      async (cbs: {
+        onPcmChunkBase64: (b64: string, lvl: number, durationMs?: number) => void;
+        onLevel: (lvl: number) => void;
+      }) => {
+        micChunkCb = cbs.onPcmChunkBase64;
+        micLevelCb = cbs.onLevel;
+      }
+    ),
     stop: jest.fn(async () => undefined),
     setMuted: jest.fn(),
   };
@@ -95,7 +100,13 @@ function createHarness(opts: {
   };
 
   const executeTool = opts.executeTool ?? jest.fn(async () => ({ status: 'ok' }));
-  const persistPending = opts.persistPending ?? jest.fn(() => ({ ok: true as const, message: 'Added ₹250 for Hair comb to your expenses.' }));
+  const persistPending =
+    opts.persistPending ??
+    jest.fn(async () => ({
+      ok: true as const,
+      status: 'saved' as const,
+      message: 'Added ₹250 for Hair comb to your expenses.',
+    }));
 
   const manager = new LumaVoiceSessionManager({
     liveClient,
@@ -199,15 +210,23 @@ describe('Stage 1.5 — Casual conversation recovery & offline custom Voice Core
     await h.manager.stop();
   });
 
-  it('recovers cleanly from a stalled model turn and room noise without staying stuck in thinking', async () => {
+  it('uses a local greeting on setup and recovers cleanly from a stalled model turn and room noise', async () => {
     jest.useFakeTimers();
     try {
       const h = createHarness({ thinkingTimeoutMs: 120, noiseThinkingTimeoutMs: 50 });
       await h.start();
       h.emitSetup();
-      expect(h.getSnapshot().state).toBe('thinking');
+      expect(h.liveClient.triggerOpeningGreeting).not.toHaveBeenCalled();
+      expect(h.getSnapshot().state).toBe('listening');
+      expect(h.getSnapshot().lumaTranscript).toBe('Yes, Sahib. What can I do for you?');
 
-      // Stalled greeting recovers cleanly to listening
+      // Stalled user utterance turn recovers cleanly to listening
+      h.emitInputTranscript('How much did I spend today?');
+      h.emitMicChunk('VOICE', 0.25);
+      expect(h.getSnapshot().state).toBe('user_speaking');
+      jest.advanceTimersByTime(600);
+      h.emitMicChunk('SILENT', 0.01);
+      expect(h.getSnapshot().state).toBe('thinking');
       jest.advanceTimersByTime(130);
       expect(h.getSnapshot().state).toBe('listening');
       expect(h.getSnapshot().lumaTranscript).toContain("Didn't catch a reply");

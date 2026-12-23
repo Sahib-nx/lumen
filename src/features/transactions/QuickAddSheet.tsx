@@ -98,7 +98,7 @@ export function QuickAddSheet({
         ? 'Yesterday'
         : selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (savingLockRef.current) return;
     setErrorMessage(undefined);
     const amountMinor = toMinorUnits(amountText, currency.minorMultiplier);
@@ -114,45 +114,56 @@ export function QuickAddSheet({
     const trimmedNote = note.trim();
     const transferTitle = account === 'bank' ? 'Bank → Cash' : 'Cash → Bank';
 
-    addTransaction({
-      amount: amountMinor,
-      type,
-      account,
-      categoryId: type === 'transfer' ? 'transfer' : effectiveCategoryId,
-      merchant:
-        trimmedNote.length > 0
-          ? trimmedNote
-          : type === 'transfer'
-            ? transferTitle
-            : (selectedCategory?.name ?? 'Expense'),
-      note: trimmedNote,
-      date: selectedDate,
-      source: 'manual',
-      mood: type === 'expense' ? mood : undefined,
-    });
+    try {
+      const { status } = await addTransaction({
+        amount: amountMinor,
+        type,
+        account,
+        categoryId: type === 'transfer' ? 'transfer' : effectiveCategoryId,
+        merchant:
+          trimmedNote.length > 0
+            ? trimmedNote
+            : type === 'transfer'
+              ? transferTitle
+              : (selectedCategory?.name ?? 'Expense'),
+        note: trimmedNote,
+        date: selectedDate,
+        source: 'manual',
+        mood: type === 'expense' ? mood : undefined,
+      });
 
-    setSaveState('success');
-    const toastMessage =
-      type === 'transfer'
-        ? `Moved ${currency.symbol}${amountText} (${transferTitle}) 🔁`
-        : `Nice — ${currency.symbol}${amountText} ${
-            type === 'income' ? 'income added' : `logged for ${selectedCategory?.name ?? 'expense'}`
-          } ${selectedCategory?.emoji ?? '✨'}`;
-    showToast({
-      message: toastMessage,
-      variant: 'success',
-    });
+      setSaveState('success');
+      const baseMessage =
+        type === 'transfer'
+          ? `Moved ${currency.symbol}${amountText} (${transferTitle}) 🔁`
+          : `Nice — ${currency.symbol}${amountText} ${
+              type === 'income' ? 'income added' : `logged for ${selectedCategory?.name ?? 'expense'}`
+            } ${selectedCategory?.emoji ?? '✨'}`;
+      showToast({
+        message:
+          status === 'queued'
+            ? `Queued offline — ${currency.symbol}${amountText} will sync when online`
+            : baseMessage,
+        variant: status === 'queued' ? 'info' : 'success',
+      });
 
-    setTimeout(() => {
+      setTimeout(() => {
+        savingLockRef.current = false;
+        setAmountText('');
+        setNote('');
+        setMood(undefined);
+        setAccount('bank');
+        setDayOffset(0);
+        setSaveState('idle');
+        onClose();
+      }, 550);
+    } catch (error: unknown) {
       savingLockRef.current = false;
-      setAmountText('');
-      setNote('');
-      setMood(undefined);
-      setAccount('bank');
-      setDayOffset(0);
-      setSaveState('idle');
-      onClose();
-    }, 550);
+      setSaveState('error');
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not save transaction. Please try again.'
+      );
+    }
   }, [
     account,
     amountText,

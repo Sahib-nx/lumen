@@ -144,7 +144,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     expect(parsed.kind).toBe('create');
     if (parsed.kind !== 'create') return;
 
-    const committed = commitExtractedTransactions({
+    const committed = await commitExtractedTransactions({
       items: parsed.items,
       categories: CATEGORIES,
       currency: INR,
@@ -203,7 +203,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
       fixedNow
     );
     if (lunchCmd.kind !== 'create') throw new Error('Expected create');
-    const lunchRes = commitExtractedTransactions({
+    const lunchRes = await commitExtractedTransactions({
       items: lunchCmd.items,
       categories: CATEGORIES,
       currency: INR,
@@ -236,7 +236,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
       fixedNow
     );
     if (salaryCmd.kind !== 'create') throw new Error('Expected create');
-    const salaryRes = commitExtractedTransactions({
+    const salaryRes = await commitExtractedTransactions({
       items: salaryCmd.items,
       categories: CATEGORIES,
       currency: INR,
@@ -274,7 +274,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
       fixedNow
     );
     if (petrolCmd.kind !== 'create') throw new Error('Expected create');
-    const petrolRes = commitExtractedTransactions({
+    const petrolRes = await commitExtractedTransactions({
       items: petrolCmd.items,
       categories: CATEGORIES,
       currency: INR,
@@ -302,22 +302,24 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     expect(batches).toHaveLength(0);
 
     // Initial transaction in memory/recent feed
-    const created = commitExtractedTransactions({
-      items: [
-        {
-          amountMajor: 250,
-          type: 'expense',
-          account: 'bank',
-          categoryId: 'personal_care',
-          merchant: 'Hair comb',
-          dateIso: '2026-12-18',
-          note: 'Hair comb',
-        },
-      ],
-      categories: CATEGORIES,
-      currency: INR,
-      source: 'voice',
-    }).createdTransactions[0]!;
+    const created = (
+      await commitExtractedTransactions({
+        items: [
+          {
+            amountMajor: 250,
+            type: 'expense',
+            account: 'bank',
+            categoryId: 'personal_care',
+            merchant: 'Hair comb',
+            dateIso: '2026-12-18',
+            note: 'Hair comb',
+          },
+        ],
+        categories: CATEGORIES,
+        currency: INR,
+        source: 'voice',
+      })
+    ).createdTransactions[0]!;
 
     const baseBudget = computeThirtyDayBudgetMetrics({
       monthlyBudgetMinor: 500000,
@@ -344,7 +346,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     );
     if (editCmd.kind !== 'edit') throw new Error('Expected edit');
 
-    const editOutcome = executeAiEditCommand({
+    const editOutcome = await executeAiEditCommand({
       command: editCmd.command,
       recentTransactions: [created],
       categories: CATEGORIES,
@@ -378,7 +380,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     );
     if (deleteCmd.kind !== 'delete') throw new Error('Expected delete');
 
-    const deleteOutcome = executeAiDeleteCommand({
+    const deleteOutcome = await executeAiDeleteCommand({
       command: deleteCmd.command,
       recentTransactions: [editOutcome.transaction],
       currency: INR,
@@ -413,7 +415,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     expect(receipt.merchant).toBe('Apna Mart');
 
     // User edits category -> Personal Care, account -> cash, and total -> 650 before saving
-    const res1 = commitExtractedTransactions({
+    const res1 = await commitExtractedTransactions({
       items: [
         {
           amountMajor: 650,
@@ -433,7 +435,7 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
     });
 
     // Retry with identical requestKey must NOT create a duplicate transaction
-    const res2 = commitExtractedTransactions({
+    const res2 = await commitExtractedTransactions({
       items: [
         {
           amountMajor: 650,
@@ -472,13 +474,16 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
       fixedNow
     );
     expect(offlineLocal).not.toBeNull();
-    const savedOffline = commitExtractedTransactions({
+    const savedOffline = await commitExtractedTransactions({
       items: [offlineLocal!],
       categories: CATEGORIES,
       currency: INR,
       source: 'voice',
     });
-    expect(savedOffline.confirmationMessage).toBe('Added ₹240 for Swiggy to your expenses.');
+    expect(savedOffline.status).toBe('queued');
+    expect(savedOffline.confirmationMessage).toBe(
+      'Queued ₹240 for Swiggy to your expenses — will sync when online.'
+    );
 
     // Offline unknown AI command reports offline error honestly and creates no transaction
     const batchCountBefore = batches.length;
@@ -490,13 +495,13 @@ describe('Complete AI expense creation, editing, deletion, receipt save, and off
 
     // Persistence failure throws cleanly and never emits confirmation
     useAuthStore.setState({ user: null });
-    expect(() =>
+    await expect(
       commitExtractedTransactions({
         items: [offlineLocal!],
         categories: CATEGORIES,
         currency: INR,
         source: 'voice',
       })
-    ).toThrow('You must be signed in to add a transaction.');
+    ).rejects.toThrow('You must be signed in to add a transaction.');
   });
 });

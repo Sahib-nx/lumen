@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import {
   collection,
   doc,
@@ -40,14 +41,31 @@ export interface MutationBalanceOptions {
   requestKey?: string;
 }
 
+export type TransactionWriteStatus = 'saved' | 'queued';
+
+export interface TransactionMutationResult {
+  txId: string;
+  status: TransactionWriteStatus;
+}
+
 const REQUEST_DEDUPE_TTL_MS = 2 * 60 * 1000;
-const recentCreateRequests = new Map<string, { txId: string; recordedAtMs: number }>();
+const NETINFO_CHECK_TIMEOUT_MS = 2_000;
+
+const recentCreateRequests = new Map<
+  string,
+  { txId: string; status: TransactionWriteStatus; recordedAtMs: number }
+>();
+const inFlightCreateRequests = new Map<string, Promise<TransactionMutationResult>>();
 
 export function clearTransactionRequestDedupeCache(): void {
   recentCreateRequests.clear();
+  inFlightCreateRequests.clear();
 }
 
-function resolveDedupedTxId(requestKey: string | undefined, nowMs: number): string | null {
+function resolveDedupedCreate(
+  requestKey: string | undefined,
+  nowMs: number
+): TransactionMutationResult | null {
   if (!requestKey) return null;
   for (const [key, entry] of recentCreateRequests.entries()) {
     if (nowMs - entry.recordedAtMs > REQUEST_DEDUPE_TTL_MS) {
@@ -55,7 +73,43 @@ function resolveDedupedTxId(requestKey: string | undefined, nowMs: number): stri
     }
   }
   const existing = recentCreateRequests.get(requestKey);
-  return existing ? existing.txId : null;
+  return existing ? { txId: existing.txId, status: existing.status } : null;
+}
+
+async function isExplicitlyOffline(): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const state = await Promise.race([
+      NetInfo.fetch(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), NETINFO_CHECK_TIMEOUT_MS);
+      }),
+    ]);
+    return Boolean(state && (state.isConnected === false || state.isInternetReachable === false));
+  } catch {
+    return false;
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Awaits Firestore batch commit when online so errors propagate honestly.
+ * When NetInfo explicitly reports offline, lets Firestore's offline persistence
+ * queue the batch and reports `'queued'` instead of falsely claiming `'saved'`.
+ */
+async function commitBatchWithStatus(batch: WriteBatch): Promise<TransactionWriteStatus> {
+  const offline = await isExplicitlyOffline();
+  if (offline) {
+    // Firestore offline writes stay pending until reconnection; avoid hanging the UI
+    // and avoid unhandled rejection while accurately reporting 'queued'.
+    void batch.commit().catch(() => undefined);
+    return 'queued';
+  }
+  await batch.commit();
+  return 'saved';
 }
 
 function parseDocTimestamp(value: unknown, fallback: Timestamp): Timestamp {
@@ -123,10 +177,10 @@ function resolveBalancesSetAt(options?: MutationBalanceOptions): Timestamp | nul
     : getActiveBalancesSetAt();
 }
 
-export function addTransaction(
+export async function addTransaction(
   input: NewTransactionInput,
   options?: MutationBalanceOptions
-): string {
+): Promise<TransactionMutationResult> {
   const { firestore } = requireFirebaseServices();
   const uid = useAuthStore.getState().user?.uid;
   if (!uid) throw new Error('You must be signed in to add a transaction.');
@@ -134,9 +188,15 @@ export function addTransaction(
   const normalizedRequestKey = options?.requestKey?.trim();
   const nowMs = Date.now();
   const dedupeKey = normalizedRequestKey ? `${uid}:${normalizedRequestKey}` : undefined;
-  const existingId = resolveDedupedTxId(dedupeKey, nowMs);
-  if (existingId !== null) {
-    return existingId;
+  const existing = resolveDedupedCreate(dedupeKey, nowMs);
+  if (existing !== null) {
+    return existing;
+  }
+  if (dedupeKey) {
+    const inFlight = inFlightCreateRequests.get(dedupeKey);
+    if (inFlight) {
+      return inFlight;
+    }
   }
 
   const amount = Math.round(input.amount);
@@ -191,24 +251,37 @@ export function addTransaction(
     );
   }
 
-  void batch.commit().catch(() => undefined);
-  if (dedupeKey) {
-    recentCreateRequests.set(dedupeKey, {
-      txId,
-      recordedAtMs: nowMs,
-    });
+  const runCommit = async (): Promise<TransactionMutationResult> => {
+    const status = await commitBatchWithStatus(batch);
+    if (dedupeKey) {
+      recentCreateRequests.set(dedupeKey, {
+        txId,
+        status,
+        recordedAtMs: nowMs,
+      });
+    }
+    if (input.type !== 'transfer') {
+      useStreakStore.getState().recordLog(input.date);
+    }
+    return { txId, status };
+  };
+
+  if (!dedupeKey) {
+    return runCommit();
   }
-  if (input.type !== 'transfer') {
-    useStreakStore.getState().recordLog(input.date);
-  }
-  return txId;
+
+  const commitPromise = runCommit().finally(() => {
+    inFlightCreateRequests.delete(dedupeKey);
+  });
+  inFlightCreateRequests.set(dedupeKey, commitPromise);
+  return commitPromise;
 }
 
-export function updateTransaction(
+export async function updateTransaction(
   existing: ExpenseTransaction,
   next: NewTransactionInput,
   options?: MutationBalanceOptions
-): void {
+): Promise<TransactionWriteStatus> {
   const { firestore } = requireFirebaseServices();
   const uid = useAuthStore.getState().user?.uid;
   if (!uid) throw new Error('You must be signed in to update a transaction.');
@@ -285,16 +358,16 @@ export function updateTransaction(
     applyBalanceDeltaToBatch(batch, firestore, uid, diffBalanceDeltas(newDelta, oldDelta));
   }
 
-  void batch.commit().catch(() => undefined);
+  return commitBatchWithStatus(batch);
 }
 
-export function deleteTransaction(
+export async function deleteTransaction(
   existing: ExpenseTransaction,
   options?: MutationBalanceOptions
-): void {
+): Promise<TransactionWriteStatus> {
   const { firestore } = requireFirebaseServices();
   const uid = useAuthStore.getState().user?.uid;
-  if (!uid) return;
+  if (!uid) throw new Error('You must be signed in to delete a transaction.');
 
   const month = getMonthKey(toDateValue(existing.date));
   const batch = writeBatch(firestore);
@@ -313,19 +386,20 @@ export function deleteTransaction(
     applyBalanceDeltaToBatch(batch, firestore, uid, invertBalanceDelta(delta));
   }
 
-  void batch.commit().catch(() => undefined);
+  const status = await commitBatchWithStatus(batch);
   if (existing.source === 'receipt') {
-    void removeItemEntriesForTransaction(existing.id, uid).catch(() => undefined);
+    await removeItemEntriesForTransaction(existing.id, uid).catch(() => undefined);
   }
+  return status;
 }
 
-export function restoreTransaction(
+export async function restoreTransaction(
   existing: ExpenseTransaction,
   options?: MutationBalanceOptions
-): void {
+): Promise<TransactionWriteStatus> {
   const { firestore } = requireFirebaseServices();
   const uid = useAuthStore.getState().user?.uid;
-  if (!uid) return;
+  if (!uid) throw new Error('You must be signed in to restore a transaction.');
 
   const account = normalizeAccount(existing.account);
   const month = getMonthKey(toDateValue(existing.date));
@@ -360,8 +434,9 @@ export function restoreTransaction(
     applyBalanceDeltaToBatch(batch, firestore, uid, delta);
   }
 
-  void batch.commit().catch(() => undefined);
+  const status = await commitBatchWithStatus(batch);
   if (existing.source === 'receipt') {
-    void restoreItemEntriesForTransaction(existing.id, uid).catch(() => undefined);
+    await restoreItemEntriesForTransaction(existing.id, uid).catch(() => undefined);
   }
+  return status;
 }

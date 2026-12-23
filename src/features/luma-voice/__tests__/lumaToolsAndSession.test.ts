@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import { doc, increment, writeBatch } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
@@ -148,6 +149,57 @@ describe('Luma financial tool confirmation flow and NitroWakeWordEngine lifecycl
     expect(cancelled.status).toBe('cancelled');
     expect(pending).toBeNull();
     expect(batches).toHaveLength(0);
+  });
+
+  it('propagates Firestore commit failures truthfully, keeps pendingAction for retry, and reports offline queued', async () => {
+    let pending: LumaPendingAction | null = null;
+    const savedMessages: string[] = [];
+    const ctx = {
+      profile: PROFILE,
+      categories: CATEGORIES,
+      budgets: [],
+      getPendingAction: () => pending,
+      setPendingAction: (action: LumaPendingAction | null) => {
+        pending = action;
+      },
+      onActionPersisted: (msg: string) => savedMessages.push(msg),
+    };
+
+    await executeLumaToolCall(
+      'propose_transaction',
+      { amountMajor: 320, type: 'expense', description: 'Coffee' },
+      ctx
+    );
+    expect(pending).not.toBeNull();
+
+    // Online Firestore rejection must return error and keep pendingAction intact
+    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({
+      isConnected: true,
+      isInternetReachable: true,
+    });
+    (writeBatch as jest.Mock).mockImplementationOnce(() => ({
+      set: jest.fn(),
+      delete: jest.fn(),
+      commit: jest.fn(async () => {
+        throw new Error('Permission denied');
+      }),
+    }));
+
+    const failed = await executeLumaToolCall('confirm_pending_action', {}, ctx);
+    expect(failed.status).toBe('error');
+    expect(failed.message).toBe('Permission denied');
+    expect(savedMessages).toHaveLength(0);
+    expect(pending).not.toBeNull();
+
+    // Offline commit must report queued, never saved
+    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({
+      isConnected: false,
+      isInternetReachable: false,
+    });
+    const queued = await executeLumaToolCall('confirm_pending_action', {}, ctx);
+    expect(queued.status).toBe('queued');
+    expect(String(queued.confirmation)).toContain('Queued');
+    expect(pending).toBeNull();
   });
 
   it('handles wake-word model_missing, permission_denied, start, pause, and dispose cleanly', async () => {

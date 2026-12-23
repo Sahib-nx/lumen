@@ -140,7 +140,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'react-native-nitro-wakeword',
         {
           microphonePermission:
-            'Allow Lumen to listen locally for "Hey Luma" while the app is open or when you enable background listening.',
+            'Allow Lumen to listen locally for "Hey Luma" while the app is open.',
           iosBackgroundAudio: false,
           androidForegroundService: false,
           modelsDir: 'assets/wakeword',
@@ -164,7 +164,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       './plugins/withLumenBrandAssets',
       './plugins/withAndroidSigning',
       './plugins/withApkInstaller',
-      './plugins/withLumaBackgroundWakeWord',
+      './plugins/withLumaStage1Permissions',
     ],
     experiments: {
       typedRoutes: true,

@@ -31,6 +31,7 @@ jest.mock('expo/config-plugins', () => ({
           $: {},
           'uses-permission': [
             { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE_MICROPHONE' } },
+            { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
           ],
           application: [
             {
@@ -64,8 +65,12 @@ describe('withLumaStage1Permissions', () => {
       (p) => p.$['android:name'] === 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'
     );
     const record = perms.find((p) => p.$['android:name'] === 'android.permission.RECORD_AUDIO');
+    const overlay = perms.find(
+      (p) => p.$['android:name'] === 'android.permission.SYSTEM_ALERT_WINDOW'
+    );
 
     expect(record).toBeDefined();
+    expect(overlay).toBeUndefined();
     expect(fgMic?.$['tools:node']).toBe('remove');
     expect(fg?.$['tools:node']).toBe('remove');
     expect(fgMedia?.$['tools:node']).toBe('remove');

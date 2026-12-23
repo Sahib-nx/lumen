@@ -246,12 +246,10 @@ describe('Phase 14A: Receipt item prices, unit conversion, matching, and delete 
       hasPendingWrites: false,
     };
 
-    deleteTransaction(receiptTx, { balancesSetAt: null });
-    await new Promise((r) => setTimeout(r, 0));
+    await deleteTransaction(receiptTx, { balancesSetAt: null });
     expect(getCachedTrackedItems('u1')[0]?.entries.map((e) => e.transactionId)).toEqual(['tx_keep_2']);
 
-    restoreTransaction(receiptTx, { balancesSetAt: null });
-    await new Promise((r) => setTimeout(r, 0));
+    await restoreTransaction(receiptTx, { balancesSetAt: null });
     expect(getCachedTrackedItems('u1')[0]?.entries.map((e) => e.transactionId)).toEqual([
       'tx_del_1',
       'tx_keep_2',

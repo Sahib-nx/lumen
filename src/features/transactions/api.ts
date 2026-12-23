@@ -25,6 +25,8 @@ export {
   deleteTransaction,
   restoreTransaction,
   updateTransaction,
+  type TransactionMutationResult,
+  type TransactionWriteStatus,
 } from './mutations';
 export {
   clearAiCommandDedupeCache,

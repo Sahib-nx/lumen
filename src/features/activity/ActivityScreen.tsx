@@ -67,21 +67,36 @@ export default function ActivityScreen() {
     [categoriesById, searchQuery, transactions]
   );
 
-  const handleDeleteTx = useCallback(
-    (tx: ExpenseTransaction) => {
-      deleteTransaction(tx);
-      if (selectedTx?.id === tx.id) {
-        setSelectedTx(null);
-      }
+  const handleDeleteTx = useCallback(async (tx: ExpenseTransaction) => {
+    try {
+      const status = await deleteTransaction(tx);
+      setSelectedTx((prev) => (prev?.id === tx.id ? null : prev));
       showToast({
-        message: `Deleted ${tx.merchant || 'transaction'}`,
-        variant: 'danger',
+        message:
+          status === 'queued'
+            ? `Queued delete for ${tx.merchant || 'transaction'}`
+            : `Deleted ${tx.merchant || 'transaction'}`,
+        variant: status === 'queued' ? 'info' : 'danger',
         actionLabel: 'Undo',
-        onAction: () => restoreTransaction(tx),
+        onAction: () => {
+          void restoreTransaction(tx).catch((err: unknown) => {
+            showToast({
+              message: err instanceof Error ? err.message : 'Could not restore transaction.',
+              variant: 'danger',
+            });
+          });
+        },
       });
-    },
-    [selectedTx?.id]
-  );
+    } catch (error: unknown) {
+      showToast({
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Could not delete transaction. Please try again.',
+        variant: 'danger',
+      });
+    }
+  }, []);
 
   const renderItem: ListRenderItem<ActivityFeedItem> = useCallback(
     ({ item }) => {

@@ -120,7 +120,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     });
   });
 
-  test('Done-when flow: Bank 10000, Cash 0 -> move 2000 to cash -> spend 20 cash -> delete -> undo', () => {
+  test('Done-when flow: Bank 10000, Cash 0 -> move 2000 to cash -> spend 20 cash -> delete -> undo', async () => {
     const balancesSetAt = makeFakeTimestamp(1_000_000);
     jest.spyOn(Timestamp, 'now').mockReturnValue(makeFakeTimestamp(1_005_000));
 
@@ -145,7 +145,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     const txDate = new Date(2026, 11, 16, 12, 0, 0);
 
     // 1. Move 2000 from Bank to Cash
-    addTransaction(
+    await addTransaction(
       {
         amount: 200_000,
         type: 'transfer',
@@ -166,7 +166,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     expect(useStreakStore.getState().snapshot.count).toBe(0);
 
     // 2. Spend 20 in Cash
-    addTransaction(
+    await addTransaction(
       {
         amount: 2_000,
         type: 'expense',
@@ -201,21 +201,21 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     };
 
     // 3. Delete the 20 cash spend
-    deleteTransaction(cashExpenseTx, { balancesSetAt });
+    await deleteTransaction(cashExpenseTx, { balancesSetAt });
     applyBatchToState(batches[2]!);
     expect(bank).toBe(800_000);
     expect(cash).toBe(200_000);
     expect(spent).toBe(0);
 
     // 4. Undo delete
-    restoreTransaction(cashExpenseTx, { balancesSetAt });
+    await restoreTransaction(cashExpenseTx, { balancesSetAt });
     applyBatchToState(batches[3]!);
     expect(bank).toBe(800_000);
     expect(cash).toBe(198_000);
     expect(spent).toBe(2_000);
   });
 
-  test('entries created before balancesSetAt never change balances on edit, delete, or undo', () => {
+  test('entries created before balancesSetAt never change balances on edit, delete, or undo', async () => {
     const balancesSetAt = makeFakeTimestamp(2_000_000);
     const oldCreatedAt = makeFakeTimestamp(1_000_000);
 
@@ -238,7 +238,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
       hasPendingWrites: false,
     };
 
-    updateTransaction(
+    await updateTransaction(
       oldTx,
       {
         amount: 75_000,
@@ -252,8 +252,8 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
       },
       { balancesSetAt }
     );
-    deleteTransaction(oldTx, { balancesSetAt });
-    restoreTransaction(oldTx, { balancesSetAt });
+    await deleteTransaction(oldTx, { balancesSetAt });
+    await restoreTransaction(oldTx, { balancesSetAt });
 
     for (const batch of batches) {
       const touchedUser = batch.sets.some((s) => s.ref === 'users/u1');
@@ -261,7 +261,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     }
   });
 
-  test('updateTransaction adjusts balance delta cleanly when switching account or type', () => {
+  test('updateTransaction adjusts balance delta cleanly when switching account or type', async () => {
     const balancesSetAt = makeFakeTimestamp(1_000_000);
     const createdAt = makeFakeTimestamp(1_500_000);
 
@@ -281,7 +281,7 @@ describe('Phase 9 Bank & Cash balances and transfers', () => {
     };
 
     // Change from 100 bank expense to 100 cash expense -> bank +100, cash -100
-    updateTransaction(
+    await updateTransaction(
       existing,
       {
         amount: 10_000,

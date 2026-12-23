@@ -26,6 +26,105 @@ export class GeminiLiveError extends Error {
   }
 }
 
+/**
+ * Server-reported usage for one session, per the Live API's
+ * `LiveUsageMetadata` message. `null` means the API did not report that
+ * field; missing metadata is never treated as zero usage. Audio vs text
+ * splits come from the ModalityTokenCount detail lists.
+ */
+export interface GeminiLiveUsageMetadata {
+  inputTokenCount: number | null;
+  outputTokenCount: number | null;
+  totalTokenCount: number | null;
+  cachedContentTokenCount: number | null;
+  toolUsePromptTokenCount: number | null;
+  thoughtsTokenCount: number | null;
+  inputAudioTokenCount: number | null;
+  inputTextTokenCount: number | null;
+  outputAudioTokenCount: number | null;
+  outputTextTokenCount: number | null;
+}
+
+function readCountAlias(
+  raw: Record<string, unknown>,
+  ...aliases: string[]
+): number | null {
+  for (const alias of aliases) {
+    const value = raw[alias];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function readModalityTokenCount(
+  raw: Record<string, unknown>,
+  detailsFields: string[],
+  modalityHint: 'AUDIO' | 'TEXT'
+): number | null {
+  let total: number | null = null;
+  for (const detailsField of detailsFields) {
+    const details = raw[detailsField];
+    if (!Array.isArray(details)) {
+      continue;
+    }
+    for (const entry of details) {
+      if (!entry || typeof entry !== 'object') {
+        continue;
+      }
+      const modality = String((entry as Record<string, unknown>).modality ?? '');
+      const tokenCount = (entry as Record<string, unknown>).tokenCount;
+      if (
+        typeof tokenCount === 'number' &&
+        Number.isFinite(tokenCount) &&
+        tokenCount >= 0 &&
+        modality.toUpperCase().includes(modalityHint)
+      ) {
+        total = (total ?? 0) + tokenCount;
+      }
+    }
+  }
+  return total;
+}
+
+/**
+ * Normalizes a raw `usageMetadata` server field into the diagnostic shape.
+ * Field names follow the documented LiveUsageMetadata (promptTokenCount,
+ * responseTokenCount, promptTokensDetails, responseTokensDetails, ...); the
+ * generateContent naming (candidatesTokenCount, candidatesTokensDetails) is
+ * accepted as a defensive alias for API naming drift.
+ */
+export function normalizeLiveUsageMetadata(raw: unknown): GeminiLiveUsageMetadata {
+  const source =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    inputTokenCount: readCountAlias(source, 'promptTokenCount', 'inputTokenCount'),
+    outputTokenCount: readCountAlias(
+      source,
+      'responseTokenCount',
+      'candidatesTokenCount',
+      'outputTokenCount'
+    ),
+    totalTokenCount: readCountAlias(source, 'totalTokenCount'),
+    cachedContentTokenCount: readCountAlias(source, 'cachedContentTokenCount'),
+    toolUsePromptTokenCount: readCountAlias(source, 'toolUsePromptTokenCount'),
+    thoughtsTokenCount: readCountAlias(source, 'thoughtsTokenCount'),
+    inputAudioTokenCount: readModalityTokenCount(source, ['promptTokensDetails'], 'AUDIO'),
+    inputTextTokenCount: readModalityTokenCount(source, ['promptTokensDetails'], 'TEXT'),
+    outputAudioTokenCount: readModalityTokenCount(
+      source,
+      ['responseTokensDetails', 'candidatesTokensDetails'],
+      'AUDIO'
+    ),
+    outputTextTokenCount: readModalityTokenCount(
+      source,
+      ['responseTokensDetails', 'candidatesTokensDetails'],
+      'TEXT'
+    ),
+  };
+}
+
 export interface GeminiLiveCallbacks {
   onSetupComplete: () => void;
   onAudioChunk24k: (base64Pcm24k: string) => void;
@@ -34,6 +133,7 @@ export interface GeminiLiveCallbacks {
   onInterrupted: () => void;
   onTurnComplete: () => void;
   onToolCall: (calls: { id: string; name: string; args?: Record<string, unknown> }[]) => void;
+  onUsageMetadata?: (usage: GeminiLiveUsageMetadata) => void;
   onError: (error: GeminiLiveError) => void;
   onClose: (code: number, reason: string) => void;
 }
@@ -49,19 +149,68 @@ export interface GeminiLiveConnectParams {
   callbacks: GeminiLiveCallbacks;
   WebSocketImpl?: typeof WebSocket;
   connectTimeoutMs?: number;
+  idleTimeoutMs?: number;
+  maxOutputTokens?: number;
 }
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const ERROR_CLOSE_GRACE_MS = 1_500;
+/** Close idle Live sessions promptly (~28s without speech or assistant output). */
+export const DEFAULT_LIVE_IDLE_TIMEOUT_MS = 28_000;
+/** Caps runaway spoken responses to protect free-tier quota. */
+export const DEFAULT_LIVE_MAX_OUTPUT_TOKENS = 256;
+
+export const LIVE_QUOTA_COOLDOWN_BASE_MS = 30_000;
+export const LIVE_QUOTA_COOLDOWN_MAX_MS = 120_000;
+
+let quotaCooldownUntilMs = 0;
+let consecutiveQuotaErrors = 0;
+
+/**
+ * Returns remaining local retry-wait ms after a genuine quota/rate-limit error.
+ * This is strictly a client-side backoff guard — never a claimed server reset time.
+ */
+export function getLiveQuotaCooldownRemainingMs(now = Date.now()): number {
+  return Math.max(0, quotaCooldownUntilMs - now);
+}
+
+/** Records a genuine quota error with bounded exponential backoff (30s -> 60s -> 120s). */
+export function recordLiveQuotaError(now = Date.now()): number {
+  consecutiveQuotaErrors += 1;
+  const delayMs = Math.min(
+    LIVE_QUOTA_COOLDOWN_MAX_MS,
+    LIVE_QUOTA_COOLDOWN_BASE_MS * 2 ** Math.max(0, consecutiveQuotaErrors - 1)
+  );
+  quotaCooldownUntilMs = Math.max(quotaCooldownUntilMs, now + delayMs);
+  return delayMs;
+}
+
+/** Clears quota backoff after a successful setup handshake. */
+export function resetLiveQuotaCooldown(): void {
+  quotaCooldownUntilMs = 0;
+  consecutiveQuotaErrors = 0;
+}
+
+function redactLiveSecret(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.replace(/AIza[A-Za-z0-9_-]{10,}/g, '[redacted]');
+  }
+  return value;
+}
 
 function logLiveDiag(message: string, detail?: Record<string, unknown>): void {
   if (process.env.NODE_ENV === 'test') {
     return;
   }
+  const safeMessage = redactLiveSecret(message) as string;
   if (detail) {
-    console.warn(`[LumaLive] ${message}`, detail);
+    const safeDetail: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(detail)) {
+      safeDetail[key] = redactLiveSecret(val);
+    }
+    console.warn(`[LumaLive] ${safeMessage}`, safeDetail);
   } else {
-    console.warn(`[LumaLive] ${message}`);
+    console.warn(`[LumaLive] ${safeMessage}`);
   }
 }
 
@@ -207,6 +356,7 @@ export function classifyLiveCloseError(code: number, reason: string): GeminiLive
     );
   }
   if (
+    code === 429 ||
     lower.includes('quota') ||
     lower.includes('resource_exhausted') ||
     lower.includes('rate limit') ||
@@ -215,7 +365,7 @@ export function classifyLiveCloseError(code: number, reason: string): GeminiLive
   ) {
     return new GeminiLiveError(
       'quota',
-      'Gemini Live free-tier limit reached (5 RPM / 20 RPD). Wait a moment or use Text AI.'
+      'Gemini Live hit its free-tier limit right now. Wait a bit and try again, or use Text AI.'
     );
   }
   if (
@@ -253,6 +403,7 @@ export function classifyLiveCloseError(code: number, reason: string): GeminiLive
 
 interface BidiServerMessage {
   setupComplete?: Record<string, unknown>;
+  usageMetadata?: Record<string, unknown>;
   serverContent?: {
     modelTurn?: {
       parts?: {
@@ -287,7 +438,7 @@ export class GeminiLiveClient {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private errorGraceTimer: ReturnType<typeof setTimeout> | null = null;
   private turnCompleteEmittedForTurn = false;
-  private readonly idleTimeoutMs = 90_000;
+  private idleTimeoutMs = DEFAULT_LIVE_IDLE_TIMEOUT_MS;
 
   isConnected(): boolean {
     return this.ws !== null && this.setupDone;
@@ -350,6 +501,8 @@ export class GeminiLiveClient {
     });
     const WS = params.WebSocketImpl ?? WebSocket;
     const connectTimeoutMs = params.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    this.idleTimeoutMs = params.idleTimeoutMs ?? DEFAULT_LIVE_IDLE_TIMEOUT_MS;
+    const maxOutputTokens = params.maxOutputTokens ?? DEFAULT_LIVE_MAX_OUTPUT_TOKENS;
 
     logLiveDiag('opening WebSocket', { model: params.model, voice: params.voiceName });
     const ws = new WS(url);
@@ -391,6 +544,7 @@ export class GeminiLiveClient {
               model: `models/${params.model}`,
               generationConfig: {
                 responseModalities: ['AUDIO'],
+                maxOutputTokens,
                 speechConfig: {
                   voiceConfig: {
                     prebuiltVoiceConfig: { voiceName: params.voiceName },
@@ -418,7 +572,6 @@ export class GeminiLiveClient {
       if (this.ws !== ws || this.closedByClient) {
         return;
       }
-      this.resetIdleTimer();
       const decoded = decodeBinaryWsData(event.data);
       if (decoded === null) {
         logLiveDiag('ignored unsupported WS frame', { dataType: typeof event.data });
@@ -507,6 +660,10 @@ export class GeminiLiveClient {
       return;
     }
 
+    if (parsed.usageMetadata !== undefined) {
+      this.callbacks?.onUsageMetadata?.(normalizeLiveUsageMetadata(parsed.usageMetadata));
+    }
+
     if (parsed.error) {
       logLiveDiag('server error frame', {
         code: parsed.error.code,
@@ -523,6 +680,7 @@ export class GeminiLiveClient {
     if (parsed.setupComplete !== undefined) {
       this.clearConnectTimer();
       this.setupDone = true;
+      this.resetIdleTimer();
       logLiveDiag('setupComplete received');
       this.callbacks?.onSetupComplete();
       return;
@@ -539,6 +697,7 @@ export class GeminiLiveClient {
           args: call.args,
         }));
       if (normalized.length > 0) {
+        this.resetIdleTimer();
         this.turnCompleteEmittedForTurn = false;
         this.callbacks?.onToolCall(normalized);
       }
@@ -548,6 +707,7 @@ export class GeminiLiveClient {
     if (!content) {
       return;
     }
+    this.resetIdleTimer();
 
     if (content.interrupted) {
       this.turnCompleteEmittedForTurn = false;

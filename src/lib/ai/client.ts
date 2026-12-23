@@ -12,7 +12,19 @@ import {
   setCachedAiValue,
 } from './cacheAndQuota';
 import { getSelectedGeminiModel } from './config';
-import { getGeminiApiKey } from './keyStore';
+import {
+  type GeminiKeySlot,
+  GEMINI_ALL_KEYS_EXHAUSTED_MESSAGE,
+  getGeminiApiKeyForSlot,
+  getNextGeminiKeyCandidate,
+  markGeminiKeyAvailable,
+  markGeminiKeyInvalid,
+  markGeminiKeyQuotaExhausted,
+  markGeminiKeyTesting,
+  redactGeminiSecret,
+  resolveNoEligibleKeyError,
+  useGeminiKeyStore,
+} from './keyStore';
 import type { GeminiSchemaNode } from './schemas';
 import {
   executeGeminiXhrStream,
@@ -29,6 +41,7 @@ const STREAM_IDLE_TIMEOUT_MS = 20_000;
 const STREAM_OVERALL_TIMEOUT_MS = 45_000;
 const AI_MAX_RETRIES = 2;
 const AI_BASE_DELAY_MS = 500;
+const MAX_KEY_FALLBACK_ATTEMPTS = 4;
 
 interface GeminiGeneratePayload {
   systemInstruction?: { parts: [{ text: string }] };
@@ -75,6 +88,62 @@ async function executeWithBackoff<T>(
     }
   }
   throw mapToAiServiceError(lastError);
+}
+
+/**
+ * Shared key-fallback executor for all Gemini REST callers.
+ * - Selects configured, healthy keys in strict order (1 -> 2 -> 3 -> 4).
+ * - Rotates ONLY on genuine `quota` errors (marking the slot with bounded cooldown).
+ * - Marks `invalid_key` slots invalid without retrying or rotating.
+ * - Never rotates on network, offline, validation, malformed, model-unavailable, or server errors.
+ * - Redacts any secret strings from thrown error messages.
+ */
+async function executeWithKeyFallback<T>(
+  operation: (apiKey: string, slot: GeminiKeySlot) => Promise<T>
+): Promise<T> {
+  const attemptedSlots: GeminiKeySlot[] = [];
+  let sawQuotaFailure = false;
+
+  for (let round = 0; round < MAX_KEY_FALLBACK_ATTEMPTS; round += 1) {
+    const candidate = await getNextGeminiKeyCandidate({ excludeSlots: attemptedSlots });
+    if (!candidate) {
+      if (attemptedSlots.length === 0) {
+        throw await resolveNoEligibleKeyError();
+      }
+      if (sawQuotaFailure) {
+        throw new AiServiceError('quota', GEMINI_ALL_KEYS_EXHAUSTED_MESSAGE);
+      }
+      throw await resolveNoEligibleKeyError();
+    }
+
+    attemptedSlots.push(candidate.slot);
+    try {
+      const result = await operation(candidate.apiKey, candidate.slot);
+      markGeminiKeyAvailable(candidate.slot);
+      return result;
+    } catch (error: unknown) {
+      const mapped = mapToAiServiceError(error);
+      const safeMessage = redactGeminiSecret(mapped.message, candidate.apiKey);
+      const safeError = new AiServiceError(mapped.kind, safeMessage);
+
+      if (safeError.kind === 'quota') {
+        sawQuotaFailure = true;
+        markGeminiKeyQuotaExhausted(candidate.slot, Date.now(), safeMessage);
+        continue;
+      }
+
+      if (safeError.kind === 'invalid_key') {
+        markGeminiKeyInvalid(candidate.slot, safeMessage);
+        throw safeError;
+      }
+
+      throw safeError;
+    }
+  }
+
+  throw sawQuotaFailure
+    ? new AiServiceError('quota', GEMINI_ALL_KEYS_EXHAUSTED_MESSAGE)
+    : await resolveNoEligibleKeyError();
 }
 
 async function postGeminiGenerate(
@@ -140,34 +209,72 @@ export async function testGeminiApiKey(candidateKey: string): Promise<void> {
   await assertDeviceOnline();
 
   const model = getSelectedGeminiModel();
-  await executeWithBackoff(async () => {
-    const raw = await postGeminiGenerate(trimmed, model, {
-      systemInstruction: {
-        parts: [{ text: 'Respond strictly as JSON matching the schema.' }],
-      },
-      contents: [{ role: 'user', parts: [{ text: 'Set status to ok.' }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: KEY_VERIFY_SCHEMA,
-        maxOutputTokens: 64,
-      },
+  try {
+    await executeWithBackoff(async () => {
+      const raw = await postGeminiGenerate(trimmed, model, {
+        systemInstruction: {
+          parts: [{ text: 'Respond strictly as JSON matching the schema.' }],
+        },
+        contents: [{ role: 'user', parts: [{ text: 'Set status to ok.' }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: KEY_VERIFY_SCHEMA,
+          maxOutputTokens: 64,
+        },
+      });
+      const parsed = JSON.parse(stripMarkdownJsonFences(raw)) as { status?: unknown };
+      if (!parsed || typeof parsed.status !== 'string' || parsed.status.trim().length === 0) {
+        throw new AiServiceError('validation', 'Gemini structured response check failed.');
+      }
     });
-    const parsed = JSON.parse(stripMarkdownJsonFences(raw)) as { status?: unknown };
-    if (!parsed || typeof parsed.status !== 'string' || parsed.status.trim().length === 0) {
-      throw new AiServiceError('validation', 'Gemini structured response check failed.');
-    }
-  });
+  } catch (error: unknown) {
+    const mapped = mapToAiServiceError(error);
+    throw new AiServiceError(mapped.kind, redactGeminiSecret(mapped.message, trimmed));
+  }
 }
 
 /**
- * Verifies the API key currently stored in SecureStore through the production assistant request path.
+ * Tests one specific configured key slot and updates its status badge cleanly
+ * (`testing` -> `available` | `quota_exhausted` | `invalid`).
  */
-export async function testSavedGeminiKey(): Promise<void> {
-  const storedKey = await getGeminiApiKey();
+export async function testGeminiApiKeySlot(slot: GeminiKeySlot): Promise<void> {
+  const storedKey = await getGeminiApiKeyForSlot(slot);
   if (!storedKey) {
     throw new AiServiceError('missing_key', MISSING_KEY_MESSAGE);
   }
-  await testGeminiApiKey(storedKey);
+  const previousState = useGeminiKeyStore.getState().slots[slot];
+  markGeminiKeyTesting(slot);
+  try {
+    await testGeminiApiKey(storedKey);
+    markGeminiKeyAvailable(slot);
+  } catch (error: unknown) {
+    const mapped = mapToAiServiceError(error);
+    const safeMessage = redactGeminiSecret(mapped.message, storedKey);
+    if (mapped.kind === 'quota') {
+      markGeminiKeyQuotaExhausted(slot, Date.now(), safeMessage);
+    } else if (mapped.kind === 'invalid_key') {
+      markGeminiKeyInvalid(slot, safeMessage);
+    } else {
+      // Restore prior status on transient network/offline/server errors.
+      useGeminiKeyStore.getState().updateSlot(slot, {
+        status: previousState.status === 'testing' ? 'available' : previousState.status,
+        cooldownUntilMs: previousState.cooldownUntilMs,
+        lastError: previousState.lastError,
+      });
+    }
+    throw new AiServiceError(mapped.kind, safeMessage);
+  }
+}
+
+/**
+ * Verifies the primary saved API key slot (or first configured eligible key).
+ */
+export async function testSavedGeminiKey(): Promise<void> {
+  const candidate = await getNextGeminiKeyCandidate();
+  if (!candidate) {
+    throw await resolveNoEligibleKeyError();
+  }
+  await testGeminiApiKeySlot(candidate.slot);
 }
 
 export interface StructuredAiRequest<T> {
@@ -180,7 +287,8 @@ export interface StructuredAiRequest<T> {
 }
 
 /**
- * Generates and strictly Zod-validates structured JSON from Gemini REST API using the user's BYOK key.
+ * Generates and strictly Zod-validates structured JSON from Gemini REST API using
+ * the shared 4-key resolver with quota-only automatic fallback.
  */
 export async function generateStructuredJson<T>(request: StructuredAiRequest<T>): Promise<T> {
   if (request.cacheKey) {
@@ -188,11 +296,6 @@ export async function generateStructuredJson<T>(request: StructuredAiRequest<T>)
     if (cached !== null) {
       return cached;
     }
-  }
-
-  const apiKey = await getGeminiApiKey();
-  if (!apiKey) {
-    throw new AiServiceError('missing_key', MISSING_KEY_MESSAGE);
   }
 
   await assertDeviceOnline();
@@ -203,18 +306,20 @@ export async function generateStructuredJson<T>(request: StructuredAiRequest<T>)
     typeof part === 'string' ? { text: part } : part
   );
 
-  const validated = await executeWithBackoff(async () => {
-    const rawText = await postGeminiGenerate(apiKey, model, {
-      systemInstruction: { parts: [{ text: request.systemInstruction }] },
-      contents: [{ role: 'user', parts: normalizedParts }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: request.responseSchema,
-      },
-    });
-    const parsedJson: unknown = JSON.parse(stripMarkdownJsonFences(rawText));
-    return request.validator.parse(parsedJson);
-  });
+  const validated = await executeWithKeyFallback(async (apiKey) =>
+    executeWithBackoff(async () => {
+      const rawText = await postGeminiGenerate(apiKey, model, {
+        systemInstruction: { parts: [{ text: request.systemInstruction }] },
+        contents: [{ role: 'user', parts: normalizedParts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: request.responseSchema,
+        },
+      });
+      const parsedJson: unknown = JSON.parse(stripMarkdownJsonFences(rawText));
+      return request.validator.parse(parsedJson);
+    })
+  );
 
   if (request.cacheKey) {
     setCachedAiValue(request.cacheKey, validated);
@@ -229,15 +334,10 @@ export interface StreamTextRequest {
 }
 
 /**
- * Streams a Gemini response via SSE (`alt=sse`) using the user's BYOK x-goog-api-key header,
- * falling back cleanly to standard `:generateContent` if XHR SSE fails on Android.
+ * Streams a Gemini response via SSE (`alt=sse`) using the shared 4-key resolver
+ * with quota-only automatic fallback, falling back to `:generateContent` if XHR SSE fails.
  */
 export async function streamAiText(request: StreamTextRequest): Promise<string> {
-  const apiKey = await getGeminiApiKey();
-  if (!apiKey) {
-    throw new AiServiceError('missing_key', MISSING_KEY_MESSAGE);
-  }
-
   await assertDeviceOnline();
   checkAndRecordAiRateLimit();
 
@@ -248,36 +348,39 @@ export async function streamAiText(request: StreamTextRequest): Promise<string> 
   };
   const sseUrl = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   const payloadJson = JSON.stringify(payload);
-  let streamedAnyChunk = false;
 
-  try {
-    const streamed = await executeGeminiXhrStream({
-      url: sseUrl,
-      apiKey,
-      payloadJson,
-      timeoutMs: STREAM_IDLE_TIMEOUT_MS,
-      overallTimeoutMs: STREAM_OVERALL_TIMEOUT_MS,
-      onChunk: (text) => {
-        if (text.trim().length > 0) {
-          streamedAnyChunk = true;
-        }
-        request.onChunk(text);
-      },
-    });
-    if (streamed.trim().length > 0) {
-      return streamed;
-    }
-  } catch (error: unknown) {
-    const mapped = mapToAiServiceError(error);
-    if (isNonRetryableAiError(mapped) || streamedAnyChunk) {
-      throw mapped;
-    }
-  }
+  return executeWithKeyFallback(async (apiKey) => {
+    let streamedAnyChunk = false;
 
-  const fallbackText = await executeWithBackoff(() =>
-    postGeminiGenerate(apiKey, model, payload)
-  );
-  const trimmedFallback = fallbackText.trim();
-  request.onChunk(trimmedFallback);
-  return trimmedFallback;
+    try {
+      const streamed = await executeGeminiXhrStream({
+        url: sseUrl,
+        apiKey,
+        payloadJson,
+        timeoutMs: STREAM_IDLE_TIMEOUT_MS,
+        overallTimeoutMs: STREAM_OVERALL_TIMEOUT_MS,
+        onChunk: (text) => {
+          if (text.trim().length > 0) {
+            streamedAnyChunk = true;
+          }
+          request.onChunk(text);
+        },
+      });
+      if (streamed.trim().length > 0) {
+        return streamed;
+      }
+    } catch (error: unknown) {
+      const mapped = mapToAiServiceError(error);
+      if (isNonRetryableAiError(mapped) || streamedAnyChunk) {
+        throw mapped;
+      }
+    }
+
+    const fallbackText = await executeWithBackoff(() =>
+      postGeminiGenerate(apiKey, model, payload)
+    );
+    const trimmedFallback = fallbackText.trim();
+    request.onChunk(trimmedFallback);
+    return trimmedFallback;
+  });
 }

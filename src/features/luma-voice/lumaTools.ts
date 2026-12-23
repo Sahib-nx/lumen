@@ -19,6 +19,7 @@ import { getCachedBudgetCycleStartKey, getCachedMonthlyBudgetMinor } from '@/fea
 import {
   commitExtractedTransactions,
   resolveCategoryForTransaction,
+  type TransactionWriteStatus,
 } from '@/features/transactions/api';
 import { getFirebaseServices } from '@/lib/firebase';
 import { formatCurrencyAmount, getDayKey, getMonthKey } from '@/lib/utils/date';
@@ -182,9 +183,12 @@ export function buildPendingConfirmationPrompt(action: {
   return `I found a ${formatted} ${label} expense${accountHint}. Should I add it?`;
 }
 
-export function persistPendingLumaAction(
+export async function persistPendingLumaAction(
   ctx: LumaToolRuntimeContext
-): { ok: true; message: string } | { ok: false; message: string } {
+): Promise<
+  | { ok: true; status: TransactionWriteStatus; message: string }
+  | { ok: false; message: string }
+> {
   const pending = ctx.getPendingAction();
   if (!pending) {
     return { ok: false, message: 'There is no pending transaction to confirm right now.' };
@@ -192,7 +196,7 @@ export function persistPendingLumaAction(
 
   const currency = CURRENCY_MAP[ctx.profile?.currency ?? 'INR'];
   try {
-    const result = commitExtractedTransactions({
+    const result = await commitExtractedTransactions({
       items: [
         {
           amountMajor: pending.amountMajor,
@@ -211,7 +215,7 @@ export function persistPendingLumaAction(
     });
     ctx.setPendingAction(null);
     ctx.onActionPersisted?.(result.confirmationMessage);
-    return { ok: true, message: result.confirmationMessage };
+    return { ok: true, status: result.status, message: result.confirmationMessage };
   } catch (error: unknown) {
     return {
       ok: false,
@@ -304,9 +308,9 @@ export async function executeLumaToolCall(
   }
 
   if (name === 'confirm_pending_action') {
-    const outcome = persistPendingLumaAction(ctx);
+    const outcome = await persistPendingLumaAction(ctx);
     return outcome.ok
-      ? { status: 'saved', confirmation: outcome.message }
+      ? { status: outcome.status, confirmation: outcome.message }
       : { status: 'error', message: outcome.message };
   }
 

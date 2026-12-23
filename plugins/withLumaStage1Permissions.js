@@ -6,6 +6,10 @@ const STAGE_1_REMOVED_PERMISSIONS = [
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
 ];
 
+const STAGE_1_STRIPPED_MAIN_PERMISSIONS = [
+  'android.permission.SYSTEM_ALERT_WINDOW',
+];
+
 const STAGE_1_REMOVED_SERVICES = [
   'com.margelo.nitro.wakeword.WakeWordForegroundService',
   'com.swmansion.audioapi.system.CentralizedForegroundService',
@@ -51,10 +55,19 @@ function removeServiceWithToolsNode(manifest, serviceName) {
   }
 }
 
+function stripPermissionFromMainManifest(manifest, permissionName) {
+  if (!Array.isArray(manifest.manifest['uses-permission'])) {
+    return;
+  }
+  manifest.manifest['uses-permission'] = manifest.manifest['uses-permission'].filter(
+    (entry) => entry?.$?.['android:name'] !== permissionName
+  );
+}
+
 /**
  * Ensures Stage 1 "Hey Luma" stays strictly foreground-only by removing
- * foreground-service permissions and services merged from audio/wake-word libraries.
- * Remove or guard these entries in Stage 2 when implementing an explicit foreground service.
+ * foreground-service permissions and services merged from audio/wake-word libraries,
+ * and stripping SYSTEM_ALERT_WINDOW from the main manifest (leaving src/debug intact).
  */
 function withLumaStage1Permissions(config) {
   return withAndroidManifest(config, (modConfig) => {
@@ -64,6 +77,9 @@ function withLumaStage1Permissions(config) {
 
     for (const permission of STAGE_1_REMOVED_PERMISSIONS) {
       removePermissionWithToolsNode(manifest, permission);
+    }
+    for (const permission of STAGE_1_STRIPPED_MAIN_PERMISSIONS) {
+      stripPermissionFromMainManifest(manifest, permission);
     }
     for (const service of STAGE_1_REMOVED_SERVICES) {
       removeServiceWithToolsNode(manifest, service);

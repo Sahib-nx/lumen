@@ -95,34 +95,42 @@ export function AiQuickLogBar({
   }, [categories, netInfo.isConnected, netInfo.isInternetReachable, pendingCount]);
 
   const applyConfirmedBanner = useCallback(
-    (message: string, undo?: () => void, undoToastMsg = 'Undid change.') => {
+    (
+      message: string,
+      undo?: () => Promise<unknown>,
+      undoToastMsg = 'Undid change.'
+    ) => {
+      const runUndo = undo
+        ? () => {
+            void undo()
+              .then(() => {
+                setActionConfirmation(null);
+                showToast({ message: undoToastMsg, variant: 'info' });
+              })
+              .catch((err: unknown) => {
+                showToast({
+                  message: err instanceof Error ? err.message : 'Could not undo change.',
+                  variant: 'danger',
+                });
+              });
+          }
+        : undefined;
       setActionConfirmation({
         message,
-        onUndo: undo
-          ? () => {
-              undo();
-              showToast({ message: undoToastMsg, variant: 'info' });
-            }
-          : undefined,
+        onUndo: runUndo,
       });
       showToast({
         message,
-        variant: 'success',
+        variant: message.startsWith('Queued') ? 'info' : 'success',
         actionLabel: undo ? 'Undo' : undefined,
-        onAction: undo
-          ? () => {
-              undo();
-              setActionConfirmation(null);
-              showToast({ message: undoToastMsg, variant: 'info' });
-            }
-          : undefined,
+        onAction: runUndo,
       });
     },
     []
   );
 
   const handleParsedCreate = useCallback(
-    (
+    async (
       items: AiExtractedExpense[],
       rawText: string,
       source: 'text' | 'voice',
@@ -142,7 +150,7 @@ export function AiQuickLogBar({
 
       if (canAutoPersistVoice) {
         try {
-          const result = commitExtractedTransactions({
+          const result = await commitExtractedTransactions({
             items: items.map((item) => ({ ...item, originalCategoryId: item.categoryId })),
             categories,
             currency,
@@ -207,7 +215,7 @@ export function AiQuickLogBar({
       try {
         const localShortcut = tryParseLocalLearnedExpense(trimmed, categories);
         if (localShortcut) {
-          handleParsedCreate([localShortcut], trimmed, source, requestKey);
+          await handleParsedCreate([localShortcut], trimmed, source, requestKey);
           lastCompletedRef.current = { text: normalizedLower, key: requestKey, atMs: Date.now() };
           return;
         }
@@ -249,7 +257,7 @@ export function AiQuickLogBar({
         }
 
         if (commandResult.kind === 'edit') {
-          const outcome = executeAiEditCommand({
+          const outcome = await executeAiEditCommand({
             command: commandResult.command,
             recentTransactions,
             categories,
@@ -268,7 +276,7 @@ export function AiQuickLogBar({
         }
 
         if (commandResult.kind === 'delete') {
-          const outcome = executeAiDeleteCommand({
+          const outcome = await executeAiDeleteCommand({
             command: commandResult.command,
             recentTransactions,
             currency,
@@ -285,7 +293,7 @@ export function AiQuickLogBar({
           return;
         }
 
-        handleParsedCreate(commandResult.items, trimmed, source, requestKey);
+        await handleParsedCreate(commandResult.items, trimmed, source, requestKey);
       } catch (error: unknown) {
         const aiErr = error instanceof AiServiceError ? error : mapToAiServiceError(error);
         if (aiErr.kind === 'offline') {

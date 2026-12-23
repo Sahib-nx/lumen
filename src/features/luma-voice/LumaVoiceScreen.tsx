@@ -11,13 +11,12 @@ import { useBudgets } from '@/features/budgets/api';
 import { useCategories } from '@/features/categories/api';
 import { useProfile } from '@/features/profile/api';
 import { useAppLockStore } from '@/features/security/appLock';
-import { hapticLight, hapticSelection, hapticSuccess } from '@/lib/haptics';
+import { hapticLight, hapticSelection } from '@/lib/haptics';
 import { showToast } from '@/lib/toastStore';
 import { getMonthKey } from '@/lib/utils/date';
 import { useTheme } from '@/theme';
 
 import { LUMA_VOICE_COLORS } from './LumaAudioVisualizer';
-import { clearWakeDetectedNotification, isDeviceLocked } from './lumaWakeWordService';
 import { LumaWebViewOrb, type LumaWebViewOrbHandle } from './orb/LumaWebViewOrb';
 import { useLumaVoiceSettingsStore } from './lumaVoiceSettingsStore';
 import {
@@ -81,30 +80,8 @@ export function LumaVoiceScreen() {
     errorMessage: null,
   });
 
-  const [deviceLocked, setDeviceLocked] = useState(false);
   const managerRef = useRef<LumaVoiceSessionManager | null>(null);
   const latestContextRef = useRef({ profile, categories, budgets });
-
-  useEffect(() => {
-    let mounted = true;
-    const syncDeviceLock = () => {
-      void isDeviceLocked().then((locked) => {
-        if (mounted) {
-          setDeviceLocked(locked);
-        }
-      });
-    };
-    syncDeviceLock();
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        syncDeviceLock();
-      }
-    });
-    return () => {
-      mounted = false;
-      sub.remove();
-    };
-  }, []);
 
   useEffect(() => {
     latestContextRef.current = { profile, categories, budgets };
@@ -123,9 +100,8 @@ export function LumaVoiceScreen() {
   }, [router, setSessionActive]);
 
   useEffect(() => {
-    clearWakeDetectedNotification();
-    if (appLocked || deviceLocked) {
-      // Wait until device keyguard AND biometric/PIN App Lock complete before opening mic or Gemini Live.
+    if (appLocked) {
+      // Wait until biometric/PIN App Lock completes before opening mic or Gemini Live.
       void releaseWakeWordAudio();
       return undefined;
     }
@@ -176,7 +152,6 @@ export function LumaVoiceScreen() {
     }
 
     // Never leave live mic or GPU orb active when backgrounding Lumen.
-    // Wait for 'active' when cold-launched from a wake notification tap instead of aborting early.
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         sawActive = true;
@@ -202,7 +177,7 @@ export function LumaVoiceScreen() {
       setSessionActive(false);
       managerRef.current = null;
     };
-  }, [appLocked, deviceLocked, inputLevel, liveModel, outputLevel, router, setSessionActive, voiceName]);
+  }, [appLocked, inputLevel, liveModel, outputLevel, router, setSessionActive, voiceName]);
 
   const handleToggleMute = useCallback(() => {
     void hapticSelection();
@@ -210,8 +185,7 @@ export function LumaVoiceScreen() {
   }, [snapshot.muted]);
 
   const handleConfirmPending = useCallback(() => {
-    void hapticSuccess();
-    managerRef.current?.confirmPendingActionFromUi();
+    void managerRef.current?.confirmPendingActionFromUi();
   }, []);
 
   const handleCancelPending = useCallback(() => {

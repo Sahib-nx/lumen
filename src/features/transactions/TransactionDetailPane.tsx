@@ -68,7 +68,7 @@ function TransactionDetailEditor({
     });
   }, []);
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (savingLockRef.current) return;
     setErrorMessage(undefined);
     const minor = toMinorUnits(amountText, currency.minorMultiplier);
@@ -80,42 +80,74 @@ function TransactionDetailEditor({
 
     savingLockRef.current = true;
     setSaveState('loading');
-    updateTransaction(transaction, {
-      amount: minor,
-      type,
-      account,
-      categoryId: type === 'transfer' ? 'transfer' : categoryId,
-      merchant:
-        merchant.trim().length > 0
-          ? merchant
-          : type === 'transfer'
-            ? account === 'bank'
-              ? 'Bank → Cash'
-              : 'Cash → Bank'
-            : merchant,
-      note,
-      date: txDate,
-      source: transaction.source,
-      mood: type === 'expense' ? mood : undefined,
-    });
-    setSaveState('success');
-    showToast({ message: 'Transaction updated', variant: 'success' });
-    setTimeout(() => {
+    try {
+      const status = await updateTransaction(transaction, {
+        amount: minor,
+        type,
+        account,
+        categoryId: type === 'transfer' ? 'transfer' : categoryId,
+        merchant:
+          merchant.trim().length > 0
+            ? merchant
+            : type === 'transfer'
+              ? account === 'bank'
+                ? 'Bank → Cash'
+                : 'Cash → Bank'
+              : merchant,
+        note,
+        date: txDate,
+        source: transaction.source,
+        mood: type === 'expense' ? mood : undefined,
+      });
+      setSaveState('success');
+      showToast({
+        message:
+          status === 'queued'
+            ? 'Update queued offline — will sync when online'
+            : 'Transaction updated',
+        variant: status === 'queued' ? 'info' : 'success',
+      });
+      setTimeout(() => {
+        savingLockRef.current = false;
+        setSaveState('idle');
+        onSaved?.();
+      }, 500);
+    } catch (error: unknown) {
       savingLockRef.current = false;
-      setSaveState('idle');
-      onSaved?.();
-    }, 500);
+      setSaveState('error');
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not update transaction. Please try again.'
+      );
+    }
   }, [account, amountText, categoryId, currency.minorMultiplier, merchant, mood, note, onSaved, transaction, txDate, type]);
 
-  const handleDelete = useCallback(() => {
-    deleteTransaction(transaction);
-    showToast({
-      message: `Deleted ${transaction.merchant || 'transaction'}`,
-      variant: 'danger',
-      actionLabel: 'Undo',
-      onAction: () => restoreTransaction(transaction),
-    });
-    onDeleted?.();
+  const handleDelete = useCallback(async () => {
+    try {
+      const status = await deleteTransaction(transaction);
+      showToast({
+        message:
+          status === 'queued'
+            ? `Queued delete for ${transaction.merchant || 'transaction'}`
+            : `Deleted ${transaction.merchant || 'transaction'}`,
+        variant: status === 'queued' ? 'info' : 'danger',
+        actionLabel: 'Undo',
+        onAction: () => {
+          void restoreTransaction(transaction).catch((err: unknown) => {
+            showToast({
+              message: err instanceof Error ? err.message : 'Could not restore transaction.',
+              variant: 'danger',
+            });
+          });
+        },
+      });
+      onDeleted?.();
+    } catch (error: unknown) {
+      showToast({
+        message:
+          error instanceof Error ? error.message : 'Could not delete transaction. Please try again.',
+        variant: 'danger',
+      });
+    }
   }, [onDeleted, transaction]);
 
   const activeCategory = categories.find((c) => c.id === categoryId);

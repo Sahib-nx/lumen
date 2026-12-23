@@ -1,6 +1,15 @@
 import NetInfo from '@react-native-community/netinfo';
 
-import { getGeminiApiKey } from '@/lib/ai';
+import {
+  type GeminiKeySlot,
+  getNextGeminiKeyCandidate,
+  markGeminiKeyAvailable,
+  markGeminiKeyInvalid,
+  markGeminiKeyQuotaExhausted,
+  redactGeminiSecret,
+  resolveNoEligibleKeyError,
+  type ResolvedGeminiKeyCandidate,
+} from '@/lib/ai';
 import { getDayKey } from '@/lib/utils/date';
 import { CURRENCY_MAP, type Budget, type Category, type UserProfile } from '@/types/finance';
 
@@ -10,8 +19,17 @@ import {
   buildLumaGreeting,
   buildLumaLiveSystemInstruction,
   GeminiLiveClient,
+  getLiveQuotaCooldownRemainingMs,
+  recordLiveQuotaError,
+  resetLiveQuotaCooldown,
   type GeminiLiveErrorKind,
 } from './geminiLiveClient';
+import { LocalVadGate } from './localVadGate';
+import {
+  appendLumaLiveSessionDiagnostic,
+  LumaLiveDiagnosticsCollector,
+  type LumaLiveDiagnosticSink,
+} from './lumaLiveDiagnostics';
 import {
   executeLumaToolCall,
   LUMA_LIVE_TOOL_DECLARATIONS,
@@ -82,11 +100,18 @@ export interface LumaSessionDependencies {
   audioInput?: Pick<AudioInputManager, 'ensurePermission' | 'start' | 'stop' | 'setMuted'>;
   audioOutput?: Pick<AudioOutputManager, 'initialize' | 'enqueuePcm24kBase64' | 'interrupt' | 'dispose'>;
   getApiKey?: () => Promise<string | null>;
+  getNextKeyCandidate?: (options?: {
+    excludeSlots?: readonly GeminiKeySlot[];
+    now?: number;
+  }) => Promise<ResolvedGeminiKeyCandidate | null>;
   checkNetwork?: () => Promise<{ isConnected: boolean | null; isInternetReachable: boolean | null } | null>;
   executeTool?: typeof executeLumaToolCall;
   persistPending?: typeof persistPendingLumaAction;
   thinkingTimeoutMs?: number;
   noiseThinkingTimeoutMs?: number;
+  persistDiagnostic?: LumaLiveDiagnosticSink;
+  vadGate?: LocalVadGate;
+  now?: () => number;
 }
 
 async function fetchNetStateWithTimeout() {
@@ -115,23 +140,35 @@ export class LumaVoiceSessionManager {
   private readonly liveClient: NonNullable<LumaSessionDependencies['liveClient']>;
   private readonly audioInput: NonNullable<LumaSessionDependencies['audioInput']>;
   private readonly audioOutput: NonNullable<LumaSessionDependencies['audioOutput']>;
-  private readonly getApiKeyFn: () => Promise<string | null>;
+  private readonly getApiKeyFn?: () => Promise<string | null>;
+  private readonly getNextKeyCandidateFn: (options?: {
+    excludeSlots?: readonly GeminiKeySlot[];
+    now?: number;
+  }) => Promise<ResolvedGeminiKeyCandidate | null>;
   private readonly checkNetworkFn: NonNullable<LumaSessionDependencies['checkNetwork']>;
   private readonly executeToolFn: typeof executeLumaToolCall;
   private readonly persistPendingFn: typeof persistPendingLumaAction;
   private readonly thinkingTimeoutMs: number;
   private readonly noiseThinkingTimeoutMs: number;
+  private readonly persistDiagnosticFn: LumaLiveDiagnosticSink;
+  private readonly vadGate: LocalVadGate;
+  private readonly nowFn: () => number;
 
   private callbacks: LumaSessionCallbacks | null = null;
   private profile: UserProfile | null = null;
   private categories: readonly Category[] = [];
   private budgets: readonly Budget[] = [];
+  private lastStartParams: LumaSessionStartParams | null = null;
   private pendingAction: LumaPendingAction | null = null;
+  private activeKeySlot: GeminiKeySlot | null = null;
+  private activeApiKey: string | null = null;
+  private attemptedFailoverSlots = new Set<GeminiKeySlot>();
+  private recentTranscriptNotes: string[] = [];
+  private failoverInProgress = false;
   private running = false;
   private muted = false;
   private isSpeakingOut = false;
   private echoSuppressedUntilMs = 0;
-  private greeted = false;
   private speechActiveUntilMs = 0;
   private visualState: LumaVisualState = 'idle';
   private interruptedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,18 +176,41 @@ export class LumaVoiceSessionManager {
   private outputTurnEnded = false;
   private outputTranscriptBuffer = '';
   private inputTranscriptBuffer = '';
+  private awaitingUserTurn = true;
+  private confirmingPending = false;
+  private diagnostics: LumaLiveDiagnosticsCollector | null = null;
+  private diagnosticSessionCounter = 0;
   private readonly handledToolCallIds = new Set<string>();
 
   constructor(deps: LumaSessionDependencies = {}) {
     this.liveClient = deps.liveClient ?? new GeminiLiveClient();
     this.audioInput = deps.audioInput ?? new AudioInputManager();
     this.audioOutput = deps.audioOutput ?? new AudioOutputManager();
-    this.getApiKeyFn = deps.getApiKey ?? getGeminiApiKey;
+    this.getApiKeyFn = deps.getApiKey;
+    this.getNextKeyCandidateFn =
+      deps.getNextKeyCandidate ??
+      (deps.getApiKey
+        ? async () => {
+            const key = await deps.getApiKey!();
+            return key ? { slot: 1, apiKey: key, maskedKey: '••••' } : null;
+          }
+        : getNextGeminiKeyCandidate);
     this.checkNetworkFn = deps.checkNetwork ?? fetchNetStateWithTimeout;
     this.executeToolFn = deps.executeTool ?? executeLumaToolCall;
     this.persistPendingFn = deps.persistPending ?? persistPendingLumaAction;
     this.thinkingTimeoutMs = deps.thinkingTimeoutMs ?? DEFAULT_THINKING_TIMEOUT_MS;
     this.noiseThinkingTimeoutMs = deps.noiseThinkingTimeoutMs ?? DEFAULT_NOISE_THINKING_TIMEOUT_MS;
+    this.persistDiagnosticFn = deps.persistDiagnostic ?? appendLumaLiveSessionDiagnostic;
+    this.vadGate = deps.vadGate ?? new LocalVadGate();
+    this.nowFn = deps.now ?? Date.now;
+  }
+
+  getActiveKeySlot(): GeminiKeySlot | null {
+    return this.activeKeySlot;
+  }
+
+  getPendingAction(): LumaPendingAction | null {
+    return this.pendingAction;
   }
 
   private clearThinkingTimer(): void {
@@ -219,17 +279,49 @@ export class LumaVoiceSessionManager {
     if (this.running) {
       return;
     }
+    this.lastStartParams = params;
+    this.attemptedFailoverSlots.clear();
+    this.failoverInProgress = false;
+    this.recentTranscriptNotes = [];
+
+    const cooldownMs = getLiveQuotaCooldownRemainingMs(this.nowFn());
+    if (cooldownMs > 0) {
+      const altCandidate = this.getApiKeyFn
+        ? null
+        : await this.getNextKeyCandidateFn({ now: this.nowFn() });
+      if (!altCandidate) {
+        const waitSec = Math.ceil(cooldownMs / 1000);
+        this.callbacks = params.callbacks;
+        this.profile = params.profile;
+        this.categories = params.categories;
+        this.budgets = params.budgets;
+        params.callbacks.onSnapshot({
+          state: 'error',
+          pendingAction: this.pendingAction,
+          errorKind: 'quota',
+          errorMessage: `Gemini Live recently hit its free-tier limit. Wait about ${waitSec}s before retrying, or use Text AI.`,
+        });
+        return;
+      }
+      resetLiveQuotaCooldown();
+    }
+
     this.running = true;
-    this.greeted = false;
     this.muted = false;
     this.isSpeakingOut = false;
     this.echoSuppressedUntilMs = 0;
-    this.pendingAction = null;
     this.outputTurnEnded = false;
     this.outputTranscriptBuffer = '';
     this.inputTranscriptBuffer = '';
+    this.awaitingUserTurn = true;
     this.handledToolCallIds.clear();
+    this.vadGate.reset();
     this.clearThinkingTimer();
+    this.diagnostics = new LumaLiveDiagnosticsCollector(
+      this.persistDiagnosticFn,
+      `luma_live_${this.nowFn()}_${(this.diagnosticSessionCounter += 1)}`,
+      this.nowFn()
+    );
     this.callbacks = params.callbacks;
     this.profile = params.profile;
     this.categories = params.categories;
@@ -240,7 +332,7 @@ export class LumaVoiceSessionManager {
       muted: false,
       userTranscript: '',
       lumaTranscript: '',
-      pendingAction: null,
+      pendingAction: this.pendingAction,
       lastSavedMessage: null,
       errorKind: null,
       errorMessage: null,
@@ -258,13 +350,17 @@ export class LumaVoiceSessionManager {
         return;
       }
 
-      const apiKey = await this.getApiKeyFn();
-      if (!apiKey) {
+      const candidate = await this.getNextKeyCandidateFn({ now: this.nowFn() });
+      if (!candidate) {
         this.running = false;
+        const noKeyErr = this.getApiKeyFn
+          ? { kind: 'missing_key' as const, message: 'Connect your free Gemini API key to talk with Luma.' }
+          : await resolveNoEligibleKeyError(this.nowFn());
         this.callbacks?.onSnapshot({
           state: 'error',
-          errorKind: 'missing_key',
-          errorMessage: 'Connect your free Gemini API key to talk with Luma.',
+          pendingAction: this.pendingAction,
+          errorKind: noKeyErr.kind === 'unavailable' ? 'model_unavailable' : noKeyErr.kind === 'offline' ? 'offline' : noKeyErr.kind === 'validation' ? 'unknown' : noKeyErr.kind,
+          errorMessage: noKeyErr.message,
         });
         return;
       }
@@ -293,9 +389,10 @@ export class LumaVoiceSessionManager {
           this.isSpeakingOut = speaking;
           if (speaking) {
             this.echoSuppressedUntilMs = Number.MAX_SAFE_INTEGER;
+            this.vadGate.reset();
             this.callbacks?.onInputLevel(0);
           } else if (wasSpeaking) {
-            this.echoSuppressedUntilMs = Date.now() + ECHO_TAIL_COOLDOWN_MS;
+            this.echoSuppressedUntilMs = this.nowFn() + ECHO_TAIL_COOLDOWN_MS;
           }
           if (!this.running || this.visualState === 'error') {
             return;
@@ -311,84 +408,7 @@ export class LumaVoiceSessionManager {
         },
       });
 
-      const currency = CURRENCY_MAP[params.profile?.currency ?? 'INR'] ?? CURRENCY_MAP.INR;
-      const firstName = params.profile?.name?.trim().split(/\s+/)[0] ?? null;
-      const greetingText = buildLumaGreeting(firstName);
-      const systemInstruction = buildLumaLiveSystemInstruction({
-        firstName,
-        currencyCode: currency.code,
-        currencySymbol: currency.symbol,
-        todayIso: getDayKey(new Date()),
-        categoryNames: params.categories.map((c) => c.name),
-      });
-
-      this.liveClient.connect({
-        apiKey,
-        model: params.model,
-        voiceName: params.voiceName,
-        systemInstruction,
-        tools: LUMA_LIVE_TOOL_DECLARATIONS,
-        callbacks: {
-          onSetupComplete: () => {
-            if (!this.running) return;
-            void this.startMicCapture();
-            if (!this.greeted) {
-              this.greeted = true;
-              this.outputTurnEnded = false;
-              this.outputTranscriptBuffer = '';
-              this.setVisualState('thinking');
-              this.armThinkingTimer(true);
-              this.liveClient.triggerOpeningGreeting(greetingText);
-            } else {
-              this.setVisualState('listening');
-            }
-          },
-          onAudioChunk24k: (chunk) => {
-            if (!this.running) return;
-            this.clearThinkingTimer();
-            if (this.outputTurnEnded) {
-              this.outputTurnEnded = false;
-              this.outputTranscriptBuffer = '';
-            }
-            this.audioOutput.enqueuePcm24kBase64(chunk);
-          },
-          onInputTranscript: (text) => {
-            this.inputTranscriptBuffer = (this.inputTranscriptBuffer + text).slice(-220);
-            this.callbacks?.onSnapshot({ userTranscript: this.inputTranscriptBuffer.trim() });
-          },
-          onOutputTranscript: (text) => {
-            this.clearThinkingTimer();
-            if (this.outputTurnEnded) {
-              this.outputTurnEnded = false;
-              this.outputTranscriptBuffer = '';
-            }
-            this.outputTranscriptBuffer = (this.outputTranscriptBuffer + text).slice(-280);
-            this.callbacks?.onSnapshot({ lumaTranscript: this.outputTranscriptBuffer.trim() });
-          },
-          onInterrupted: () => {
-            this.handleBargeIn();
-          },
-          onTurnComplete: () => {
-            this.clearThinkingTimer();
-            this.inputTranscriptBuffer = '';
-            this.outputTurnEnded = true;
-            if (!this.isSpeakingOut && this.running && this.visualState !== 'error') {
-              this.setVisualState('listening');
-            }
-          },
-          onToolCall: (calls) => {
-            void this.handleToolCalls(calls);
-          },
-          onError: (err) => {
-            this.handleError(err.kind, err.message);
-          },
-          onClose: () => {
-            if (this.running && this.visualState !== 'error') {
-              void this.stop();
-            }
-          },
-        },
-      });
+      this.connectWithCandidate(params, candidate, false);
     } catch (error: unknown) {
       this.handleError(
         'unknown',
@@ -399,26 +419,259 @@ export class LumaVoiceSessionManager {
     }
   }
 
+  private buildSystemInstructionWithContext(
+    params: LumaSessionStartParams,
+    isReconnect: boolean
+  ): { greetingText: string; systemInstruction: string } {
+    const currency = CURRENCY_MAP[params.profile?.currency ?? 'INR'] ?? CURRENCY_MAP.INR;
+    const firstName = params.profile?.name?.trim().split(/\s+/)[0] ?? null;
+    const greetingText = buildLumaGreeting(firstName);
+    const baseInstruction = buildLumaLiveSystemInstruction({
+      firstName,
+      currencyCode: currency.code,
+      currencySymbol: currency.symbol,
+      todayIso: getDayKey(new Date()),
+      categoryNames: params.categories.map((c) => c.name),
+    });
+
+    if (!isReconnect) {
+      return { greetingText, systemInstruction: baseInstruction };
+    }
+
+    const extraNotes: string[] = [
+      'RECONNECT CONTEXT: This is a new Live connection after the previous key hit quota. Do NOT claim the connection was uninterrupted.',
+    ];
+    if (this.pendingAction) {
+      extraNotes.push(
+        `A transaction is currently staged awaiting explicit confirmation: ${this.pendingAction.prompt}. Do NOT re-stage or save it without explicit confirmation.`
+      );
+    }
+    if (this.recentTranscriptNotes.length > 0) {
+      extraNotes.push(`Recent turns:\n${this.recentTranscriptNotes.slice(-4).join('\n')}`);
+    }
+    return {
+      greetingText,
+      systemInstruction: `${baseInstruction}\n\n${extraNotes.join('\n')}`,
+    };
+  }
+
+  private connectWithCandidate(
+    params: LumaSessionStartParams,
+    candidate: ResolvedGeminiKeyCandidate,
+    isReconnect: boolean
+  ): void {
+    this.activeKeySlot = candidate.slot;
+    this.activeApiKey = candidate.apiKey;
+    this.attemptedFailoverSlots.add(candidate.slot);
+
+    const { greetingText, systemInstruction } = this.buildSystemInstructionWithContext(
+      params,
+      isReconnect
+    );
+
+    this.liveClient.connect({
+      apiKey: candidate.apiKey,
+      model: params.model,
+      voiceName: params.voiceName,
+      systemInstruction,
+      tools: LUMA_LIVE_TOOL_DECLARATIONS,
+      callbacks: {
+        onSetupComplete: () => {
+          if (!this.running) return;
+          this.failoverInProgress = false;
+          resetLiveQuotaCooldown();
+          if (this.activeKeySlot) {
+            markGeminiKeyAvailable(this.activeKeySlot);
+          }
+          this.diagnostics?.onSetupComplete();
+          void this.startMicCapture();
+          // Local greeting only — avoids spending a Gemini model turn on every connect.
+          this.outputTurnEnded = true;
+          this.outputTranscriptBuffer = '';
+          if (isReconnect) {
+            this.callbacks?.onSnapshot({
+              lumaTranscript: `Reconnected using Key ${candidate.slot}. Your session restarted — go ahead when ready.`,
+              pendingAction: this.pendingAction,
+            });
+          } else {
+            this.callbacks?.onSnapshot({ lumaTranscript: greetingText });
+          }
+          this.setVisualState('listening');
+        },
+        onAudioChunk24k: (chunk) => {
+          if (!this.running) return;
+          this.clearThinkingTimer();
+          if (this.outputTurnEnded) {
+            this.outputTurnEnded = false;
+            this.outputTranscriptBuffer = '';
+          }
+          this.audioOutput.enqueuePcm24kBase64(chunk);
+        },
+        onInputTranscript: (text) => {
+          if (text.trim().length > 0 && this.awaitingUserTurn) {
+            this.awaitingUserTurn = false;
+            this.diagnostics?.onUserTurn();
+          }
+          this.inputTranscriptBuffer = (this.inputTranscriptBuffer + text).slice(-220);
+          this.callbacks?.onSnapshot({ userTranscript: this.inputTranscriptBuffer.trim() });
+        },
+        onOutputTranscript: (text) => {
+          this.clearThinkingTimer();
+          if (this.outputTurnEnded) {
+            this.outputTurnEnded = false;
+            this.outputTranscriptBuffer = '';
+          }
+          this.outputTranscriptBuffer = (this.outputTranscriptBuffer + text).slice(-280);
+          this.callbacks?.onSnapshot({ lumaTranscript: this.outputTranscriptBuffer.trim() });
+        },
+        onInterrupted: () => {
+          this.handleBargeIn();
+        },
+        onTurnComplete: () => {
+          this.clearThinkingTimer();
+          const userLine = this.inputTranscriptBuffer.trim();
+          const assistantLine = this.outputTranscriptBuffer.trim();
+          if (userLine) {
+            this.recentTranscriptNotes.push(`User: ${userLine.slice(0, 120)}`);
+          }
+          if (assistantLine) {
+            this.recentTranscriptNotes.push(`Luma: ${assistantLine.slice(0, 120)}`);
+          }
+          if (this.recentTranscriptNotes.length > 6) {
+            this.recentTranscriptNotes = this.recentTranscriptNotes.slice(-6);
+          }
+          this.inputTranscriptBuffer = '';
+          this.outputTurnEnded = true;
+          this.awaitingUserTurn = true;
+          this.diagnostics?.onAssistantTurn();
+          if (!this.isSpeakingOut && this.running && this.visualState !== 'error') {
+            this.setVisualState('listening');
+          }
+        },
+        onToolCall: (calls) => {
+          void this.handleToolCalls(calls);
+        },
+        onUsageMetadata: (usage) => {
+          this.diagnostics?.onUsageMetadata(usage);
+        },
+        onError: (err) => {
+          const safeMessage = redactGeminiSecret(err.message, this.activeApiKey);
+          this.diagnostics?.onError(err.kind, safeMessage);
+          if (err.kind === 'quota' && !this.failoverInProgress && !this.getApiKeyFn) {
+            void this.attemptQuotaFailover(safeMessage);
+            return;
+          }
+          if (err.kind === 'invalid_key' && this.activeKeySlot) {
+            markGeminiKeyInvalid(this.activeKeySlot, safeMessage);
+          }
+          this.handleError(err.kind, safeMessage);
+        },
+        onClose: (code, reason) => {
+          if (this.failoverInProgress) {
+            return;
+          }
+          this.diagnostics?.onDisconnect({
+            byClient: false,
+            code,
+            reason: redactGeminiSecret(reason, this.activeApiKey),
+          });
+          if (this.running && this.visualState !== 'error') {
+            void this.stop();
+          }
+        },
+      },
+    });
+  }
+
+  private async attemptQuotaFailover(quotaMessage: string): Promise<void> {
+    if (this.failoverInProgress) {
+      return;
+    }
+    this.failoverInProgress = true;
+    const failedSlot = this.activeKeySlot;
+    if (failedSlot) {
+      markGeminiKeyQuotaExhausted(failedSlot, this.nowFn(), quotaMessage);
+    }
+
+    // Safely close failed socket and discard buffered audio — never replay audio or duplicate actions.
+    this.clearThinkingTimer();
+    this.vadGate.reset();
+    this.audioOutput.interrupt();
+    void this.audioInput.stop();
+    this.liveClient.close();
+
+    const params = this.lastStartParams;
+    if (!this.running || !params) {
+      this.failoverInProgress = false;
+      this.handleError('quota', quotaMessage);
+      return;
+    }
+
+    const nextCandidate = await this.getNextKeyCandidateFn({
+      excludeSlots: Array.from(this.attemptedFailoverSlots),
+      now: this.nowFn(),
+    });
+
+    if (!nextCandidate || !this.running) {
+      this.failoverInProgress = false;
+      this.handleError(
+        'quota',
+        failedSlot && this.attemptedFailoverSlots.size > 1
+          ? 'All configured Gemini API keys have hit quota limits right now. Wait a bit and try again. Keys from the same Google Cloud project share quota.'
+          : quotaMessage
+      );
+      return;
+    }
+
+    this.diagnostics?.onReconnectAttempt();
+    this.callbacks?.onInputLevel(0);
+    this.callbacks?.onOutputLevel(0);
+    this.callbacks?.onSnapshot({
+      state: 'connecting',
+      pendingAction: this.pendingAction,
+      lumaTranscript: `Key ${failedSlot ?? '?'} hit quota — reconnecting with Key ${nextCandidate.slot}…`,
+      errorKind: null,
+      errorMessage: null,
+    });
+    this.connectWithCandidate(params, nextCandidate, true);
+  }
+
   private async startMicCapture(): Promise<void> {
     try {
       await this.audioInput.start({
-        onPcmChunkBase64: (base64Pcm, level) => {
+        onPcmChunkBase64: (base64Pcm, level, durationMs) => {
           if (!this.running || this.muted) {
             return;
           }
+          const nowMs = this.nowFn();
           // Half-duplex speaker echo guard: prevent Luma's own speaker output
           // from feeding back into Gemini Live and triggering self-interruption.
-          if (this.isSpeakingOut || Date.now() < this.echoSuppressedUntilMs) {
+          if (this.isSpeakingOut || nowMs < this.echoSuppressedUntilMs) {
+            this.vadGate.reset();
             this.callbacks?.onInputLevel(0);
             return;
           }
-          this.liveClient.sendAudioChunkBase64(base64Pcm);
+
+          // Local VAD with ~300ms pre-roll stops continuous silence uploads while
+          // keeping quiet speech onsets and natural pauses intact.
+          const vad = this.vadGate.process({
+            base64Pcm,
+            level,
+            durationMs,
+            nowMs,
+          });
+          if (vad.shouldSend) {
+            for (const chunk of vad.chunks) {
+              this.liveClient.sendAudioChunkBase64(chunk);
+            }
+          }
+
           if (level >= USER_SPEECH_ACTIVE_THRESHOLD) {
-            this.speechActiveUntilMs = Date.now() + USER_SPEECH_SILENCE_HOLD_MS;
+            this.speechActiveUntilMs = nowMs + USER_SPEECH_SILENCE_HOLD_MS;
             this.setVisualState('user_speaking');
           } else if (
             this.visualState === 'user_speaking' &&
-            Date.now() > this.speechActiveUntilMs
+            nowMs > this.speechActiveUntilMs
           ) {
             this.setVisualState('thinking');
             this.armThinkingTimer(this.inputTranscriptBuffer.trim().length > 0);
@@ -426,7 +679,7 @@ export class LumaVoiceSessionManager {
         },
         onLevel: (level) => {
           const suppressed =
-            this.muted || this.isSpeakingOut || Date.now() < this.echoSuppressedUntilMs;
+            this.muted || this.isSpeakingOut || this.nowFn() < this.echoSuppressedUntilMs;
           this.callbacks?.onInputLevel(suppressed ? 0 : level);
         },
         onError: (msg) => {
@@ -454,6 +707,7 @@ export class LumaVoiceSessionManager {
     });
     if (uniqueCalls.length === 0) return;
 
+    this.diagnostics?.onToolCalls(uniqueCalls.length);
     this.setVisualState('thinking');
     this.armThinkingTimer(true);
     const responses: { id: string; name: string; response: Record<string, unknown> }[] = [];
@@ -488,6 +742,7 @@ export class LumaVoiceSessionManager {
   handleBargeIn(): void {
     this.isSpeakingOut = false;
     this.echoSuppressedUntilMs = 0;
+    this.vadGate.reset();
     this.audioOutput.interrupt();
     this.callbacks?.onOutputLevel(0);
     this.outputTranscriptBuffer = '';
@@ -506,6 +761,7 @@ export class LumaVoiceSessionManager {
     this.muted = muted;
     this.audioInput.setMuted(muted);
     if (muted) {
+      this.vadGate.reset();
       this.callbacks?.onInputLevel(0);
       if (this.visualState === 'user_speaking') {
         this.setVisualState('listening');
@@ -514,36 +770,67 @@ export class LumaVoiceSessionManager {
     this.callbacks?.onSnapshot({ muted });
   }
 
-  confirmPendingActionFromUi(): void {
-    const outcome = this.persistPendingFn(this.getToolRuntimeContext());
-    if (outcome.ok) {
-      this.setVisualState('thinking');
-      this.armThinkingTimer(true);
-      this.liveClient.sendTextTurn(`I confirmed adding it. Reply briefly: ${outcome.message}`);
-    } else {
-      this.callbacks?.onSnapshot({ errorKind: 'unknown', errorMessage: outcome.message });
+  async confirmPendingActionFromUi(): Promise<void> {
+    if (this.confirmingPending) {
+      return;
+    }
+    this.confirmingPending = true;
+    try {
+      const outcome = await this.persistPendingFn(this.getToolRuntimeContext());
+      if (outcome.ok) {
+        // Show persisted confirmation locally without spending an extra Gemini turn.
+        this.callbacks?.onSnapshot({
+          pendingAction: null,
+          lastSavedMessage: outcome.message,
+          lumaTranscript: outcome.message,
+        });
+        if (this.running) {
+          this.setVisualState('listening');
+        }
+      } else {
+        this.callbacks?.onSnapshot({ errorKind: 'unknown', errorMessage: outcome.message });
+      }
+    } finally {
+      this.confirmingPending = false;
     }
   }
 
   cancelPendingActionFromUi(): void {
     this.pendingAction = null;
-    this.callbacks?.onSnapshot({ pendingAction: null });
-    this.setVisualState('thinking');
-    this.armThinkingTimer(true);
-    this.liveClient.sendTextTurn('Cancel that pending transaction. Acknowledge briefly.');
+    // Acknowledge locally without spending an extra Gemini turn.
+    this.callbacks?.onSnapshot({
+      pendingAction: null,
+      lumaTranscript: 'Cancelled — nothing was added.',
+    });
+    if (this.running) {
+      this.setVisualState('listening');
+    }
   }
 
   private handleError(kind: GeminiLiveErrorKind | 'permission' | 'offline', message: string): void {
+    if (kind === 'quota') {
+      recordLiveQuotaError(this.nowFn());
+    }
     this.running = false;
     this.clearThinkingTimer();
+    this.vadGate.reset();
     this.visualState = 'error';
     this.audioOutput.interrupt();
     void this.audioInput.stop();
     this.liveClient.close();
+    if (this.diagnostics && !this.diagnostics.isFinished()) {
+      this.diagnostics.onDisconnect({
+        byClient: false,
+        code: null,
+        reason: `error:${kind}`,
+      });
+      this.diagnostics.finish();
+    }
     this.callbacks?.onInputLevel(0);
     this.callbacks?.onOutputLevel(0);
     this.callbacks?.onSnapshot({
       state: 'error',
+      pendingAction: this.pendingAction,
       errorKind: kind,
       errorMessage: message,
     });
@@ -552,15 +839,30 @@ export class LumaVoiceSessionManager {
   async stop(): Promise<void> {
     this.running = false;
     this.clearThinkingTimer();
+    this.vadGate.reset();
     if (this.interruptedTimer) {
       clearTimeout(this.interruptedTimer);
       this.interruptedTimer = null;
     }
     this.liveClient.close();
+    if (this.diagnostics && !this.diagnostics.isFinished()) {
+      this.diagnostics.onDisconnect({
+        byClient: true,
+        code: 1000,
+        reason: 'Session ended by user',
+      });
+      this.diagnostics.finish();
+    }
+    this.diagnostics = null;
     await Promise.allSettled([this.audioInput.stop(), this.audioOutput.dispose()]);
     this.callbacks?.onInputLevel(0);
     this.callbacks?.onOutputLevel(0);
     this.pendingAction = null;
+    this.activeKeySlot = null;
+    this.activeApiKey = null;
+    this.attemptedFailoverSlots.clear();
+    this.failoverInProgress = false;
+    this.recentTranscriptNotes = [];
     this.isSpeakingOut = false;
     this.echoSuppressedUntilMs = 0;
     this.outputTurnEnded = false;

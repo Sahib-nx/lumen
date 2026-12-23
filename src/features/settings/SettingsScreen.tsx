@@ -198,6 +198,12 @@ export default function SettingsScreen() {
               <AppButton fullWidth label="Open /dev/gallery" onPress={() => router.push('/dev/gallery')} variant="secondary" />
               <AppButton
                 fullWidth
+                label="Luma Live Usage Diagnostics"
+                onPress={() => router.push('/dev/luma-live-diagnostics')}
+                variant="secondary"
+              />
+              <AppButton
+                fullWidth
                 icon={<Database size={16} color={theme.colors.onPrimary} strokeWidth={1.75} />}
                 label="Seed 1,000 Test Transactions"
                 onPress={handleSeedStress}

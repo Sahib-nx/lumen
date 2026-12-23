@@ -317,39 +317,52 @@ function SharePreviewContent() {
       saveMerchantCategory(cleanPayee, categoryId);
     }
 
-    addTransaction({
-      amount: amountMinor,
-      type: txType,
-      account,
-      categoryId,
-      merchant: cleanPayee,
-      note: note.trim(),
-      date: resolvedDate,
-      source: 'receipt',
-      upiRef: cleanUpiRef || undefined,
-    });
+    try {
+      const { status } = await addTransaction({
+        amount: amountMinor,
+        type: txType,
+        account,
+        categoryId,
+        merchant: cleanPayee,
+        note: note.trim(),
+        date: resolvedDate,
+        source: 'receipt',
+        upiRef: cleanUpiRef || undefined,
+      });
 
-    if (pendingImage) {
-      const q = queuedScreenshots.find((item) => item.image.uri === pendingImage.uri);
-      if (q) {
-        removeQueuedScreenshot(q.id, true);
-      } else {
-        deleteTempSharedFile(pendingImage.uri);
+      if (pendingImage) {
+        const q = queuedScreenshots.find((item) => item.image.uri === pendingImage.uri);
+        if (q) {
+          removeQueuedScreenshot(q.id, true);
+        } else {
+          deleteTempSharedFile(pendingImage.uri);
+        }
       }
+
+      setSaveState('success');
+      void hapticSuccess();
+      showToast({
+        message:
+          status === 'queued'
+            ? `Queued ${formatCurrencyAmount(amountMinor, currency.symbol, currency.minorMultiplier)} for ${cleanPayee} — will sync when online`
+            : `Saved ${formatCurrencyAmount(amountMinor, currency.symbol, currency.minorMultiplier)} for ${cleanPayee}`,
+        variant: status === 'queued' ? 'info' : 'success',
+      });
+
+      setTimeout(() => {
+        clearPendingImage();
+        resetShareIntent();
+        router.replace('/(tabs)');
+      }, 350);
+    } catch (error: unknown) {
+      setSaveState('error');
+      void hapticError();
+      showToast({
+        message:
+          error instanceof Error ? error.message : 'Could not save transaction. Please try again.',
+        variant: 'danger',
+      });
     }
-
-    setSaveState('success');
-    void hapticSuccess();
-    showToast({
-      message: `Saved ${formatCurrencyAmount(amountMinor, currency.symbol, currency.minorMultiplier)} for ${cleanPayee}`,
-      variant: 'success',
-    });
-
-    setTimeout(() => {
-      clearPendingImage();
-      resetShareIntent();
-      router.replace('/(tabs)');
-    }, 350);
   }, [
     account,
     amountText,

@@ -13,7 +13,13 @@ import type {
 } from '@/types/finance';
 
 import { toDateValue, toEpochMillis } from './balanceMath';
-import { addTransaction, deleteTransaction, restoreTransaction, updateTransaction } from './mutations';
+import {
+  addTransaction,
+  deleteTransaction,
+  restoreTransaction,
+  updateTransaction,
+  type TransactionWriteStatus,
+} from './mutations';
 
 export interface ExtractableTransactionItem {
   amountMajor: number;
@@ -39,8 +45,9 @@ export interface CommitExtractedTransactionsParams {
 export interface CommitExtractedTransactionsResult {
   transactionIds: string[];
   createdTransactions: ExpenseTransaction[];
+  status: TransactionWriteStatus;
   confirmationMessage: string;
-  undo: () => void;
+  undo: () => Promise<TransactionWriteStatus>;
 }
 
 export interface AiEditCommandSpec {
@@ -65,8 +72,9 @@ export interface AiDeleteCommandSpec {
 export type AiMutationExecutionResult =
   | {
       status: 'executed';
+      writeStatus: TransactionWriteStatus;
       message: string;
-      undo: () => void;
+      undo: () => Promise<TransactionWriteStatus>;
       transaction: ExpenseTransaction;
     }
   | {
@@ -152,24 +160,34 @@ export function formatTransactionConfirmation(params: {
     account: AccountType;
   }[];
   currency: CurrencyMeta;
+  status?: TransactionWriteStatus;
 }): string {
   const fmt = (minor: number) =>
     formatCurrencyAmount(minor, params.currency.symbol, params.currency.minorMultiplier);
+  const queued = params.status === 'queued';
 
   if (params.items.length === 1) {
     const only = params.items[0]!;
     if (only.type === 'transfer') {
       const dir = only.account === 'cash' ? 'Cash → Bank' : 'Bank → Cash';
-      return `Moved ${fmt(only.amountMinor)} (${dir}).`;
+      return queued
+        ? `Queued ${fmt(only.amountMinor)} transfer (${dir}) — will sync when online.`
+        : `Moved ${fmt(only.amountMinor)} (${dir}).`;
     }
     if (only.type === 'income') {
-      return `Added ${fmt(only.amountMinor)} for ${only.merchant} to your income.`;
+      return queued
+        ? `Queued ${fmt(only.amountMinor)} for ${only.merchant} to your income — will sync when online.`
+        : `Added ${fmt(only.amountMinor)} for ${only.merchant} to your income.`;
     }
-    return `Added ${fmt(only.amountMinor)} for ${only.merchant} to your expenses.`;
+    return queued
+      ? `Queued ${fmt(only.amountMinor)} for ${only.merchant} to your expenses — will sync when online.`
+      : `Added ${fmt(only.amountMinor)} for ${only.merchant} to your expenses.`;
   }
 
   const totalMinor = params.items.reduce((sum, item) => sum + item.amountMinor, 0);
-  return `Added ${params.items.length} transactions totaling ${fmt(totalMinor)}.`;
+  return queued
+    ? `Queued ${params.items.length} transactions totaling ${fmt(totalMinor)} — will sync when online.`
+    : `Added ${params.items.length} transactions totaling ${fmt(totalMinor)}.`;
 }
 
 /**
@@ -177,9 +195,9 @@ export function formatTransactionConfirmation(params: {
  * Magic Log Preview, and Receipt Scanning. Updates balances, summaries, budgets,
  * merchant memory, and streaks through addTransaction.
  */
-export function commitExtractedTransactions(
+export async function commitExtractedTransactions(
   params: CommitExtractedTransactionsParams
-): CommitExtractedTransactionsResult {
+): Promise<CommitExtractedTransactionsResult> {
   if (params.items.length === 0) {
     throw new Error('No items to save.');
   }
@@ -230,17 +248,22 @@ export function commitExtractedTransactions(
   const transactionIds: string[] = [];
   const createdTransactions: ExpenseTransaction[] = [];
   const nowTs = Timestamp.now();
+  let overallStatus: TransactionWriteStatus = 'saved';
 
-  prepared.forEach(({ input, originalCategoryId }, idx) => {
+  for (let idx = 0; idx < prepared.length; idx += 1) {
+    const { input, originalCategoryId } = prepared[idx]!;
     if (input.type !== 'transfer' && originalCategoryId && input.categoryId !== originalCategoryId) {
       saveMerchantCategory(input.merchant, input.categoryId);
     }
 
     const itemRequestKey = params.requestKey ? `${params.requestKey}_${idx}` : undefined;
-    const txId = addTransaction(input, {
+    const { txId, status } = await addTransaction(input, {
       balancesSetAt: params.balancesSetAt,
       requestKey: itemRequestKey,
     });
+    if (status === 'queued') {
+      overallStatus = 'queued';
+    }
     transactionIds.push(txId);
     createdTransactions.push({
       id: txId,
@@ -255,9 +278,9 @@ export function commitExtractedTransactions(
       mood: input.mood,
       createdAt: nowTs,
       updatedAt: nowTs,
-      hasPendingWrites: true,
+      hasPendingWrites: status === 'queued',
     });
-  });
+  }
 
   const confirmationMessage = formatTransactionConfirmation({
     items: createdTransactions.map((t) => ({
@@ -267,16 +290,21 @@ export function commitExtractedTransactions(
       account: t.account === 'cash' ? 'cash' : 'bank',
     })),
     currency: params.currency,
+    status: overallStatus,
   });
 
   return {
     transactionIds,
     createdTransactions,
+    status: overallStatus,
     confirmationMessage,
-    undo: () => {
+    undo: async () => {
+      let undoStatus: TransactionWriteStatus = 'saved';
       for (const tx of createdTransactions) {
-        deleteTransaction(tx, { balancesSetAt: params.balancesSetAt });
+        const res = await deleteTransaction(tx, { balancesSetAt: params.balancesSetAt });
+        if (res === 'queued') undoStatus = 'queued';
       }
+      return undoStatus;
     },
   };
 }
@@ -343,14 +371,14 @@ function findTargetTransaction(params: {
   };
 }
 
-export function executeAiEditCommand(params: {
+export async function executeAiEditCommand(params: {
   command: AiEditCommandSpec;
   recentTransactions: readonly ExpenseTransaction[];
   categories: readonly Category[];
   currency: CurrencyMeta;
   requestKey?: string;
   balancesSetAt?: Timestamp | null;
-}): AiMutationExecutionResult {
+}): Promise<AiMutationExecutionResult> {
   const { command } = params;
   if (
     command.toAmountMajor === undefined &&
@@ -390,13 +418,15 @@ export function executeAiEditCommand(params: {
     };
   }
 
-  if (recordOrCheckCommandKey(params.requestKey ? `edit:${params.requestKey}` : undefined)) {
+  const editDedupeKey = params.requestKey ? `edit:${params.requestKey}` : undefined;
+  if (editDedupeKey && executedCommandKeys.has(editDedupeKey)) {
     const fmt = (minor: number) =>
       formatCurrencyAmount(minor, params.currency.symbol, params.currency.minorMultiplier);
     return {
       status: 'executed',
+      writeStatus: 'saved',
       message: `Updated ${target.merchant} to ${fmt(nextAmountMinor)}.`,
-      undo: () => undefined,
+      undo: async () => 'saved',
       transaction: { ...target, amount: nextAmountMinor },
     };
   }
@@ -423,7 +453,10 @@ export function executeAiEditCommand(params: {
     upiRef: target.upiRef,
   };
 
-  updateTransaction(target, nextInput, { balancesSetAt: params.balancesSetAt });
+  const writeStatus = await updateTransaction(target, nextInput, {
+    balancesSetAt: params.balancesSetAt,
+  });
+  recordOrCheckCommandKey(editDedupeKey);
 
   const updatedSnapshot: ExpenseTransaction = {
     ...target,
@@ -433,21 +466,26 @@ export function executeAiEditCommand(params: {
     categoryId: nextCategoryId,
     date: Timestamp.fromDate(nextDate),
     updatedAt: Timestamp.now(),
-    hasPendingWrites: true,
+    hasPendingWrites: writeStatus === 'queued',
   };
 
   const fmt = (minor: number) =>
     formatCurrencyAmount(minor, params.currency.symbol, params.currency.minorMultiplier);
   const message =
-    nextAmountMinor !== target.amount
-      ? `Updated ${nextMerchant} from ${fmt(target.amount)} to ${fmt(nextAmountMinor)}.`
-      : `Updated ${nextMerchant} (${fmt(nextAmountMinor)}).`;
+    writeStatus === 'queued'
+      ? nextAmountMinor !== target.amount
+        ? `Queued update for ${nextMerchant} from ${fmt(target.amount)} to ${fmt(nextAmountMinor)} — will sync when online.`
+        : `Queued update for ${nextMerchant} (${fmt(nextAmountMinor)}) — will sync when online.`
+      : nextAmountMinor !== target.amount
+        ? `Updated ${nextMerchant} from ${fmt(target.amount)} to ${fmt(nextAmountMinor)}.`
+        : `Updated ${nextMerchant} (${fmt(nextAmountMinor)}).`;
 
   return {
     status: 'executed',
+    writeStatus,
     message,
     transaction: updatedSnapshot,
-    undo: () => {
+    undo: () =>
       updateTransaction(
         updatedSnapshot,
         {
@@ -463,18 +501,17 @@ export function executeAiEditCommand(params: {
           upiRef: target.upiRef,
         },
         { balancesSetAt: params.balancesSetAt }
-      );
-    },
+      ),
   };
 }
 
-export function executeAiDeleteCommand(params: {
+export async function executeAiDeleteCommand(params: {
   command: AiDeleteCommandSpec;
   recentTransactions: readonly ExpenseTransaction[];
   currency: CurrencyMeta;
   requestKey?: string;
   balancesSetAt?: Timestamp | null;
-}): AiMutationExecutionResult {
+}): Promise<AiMutationExecutionResult> {
   const { command } = params;
   const match = findTargetTransaction({
     transactions: params.recentTransactions,
@@ -493,20 +530,27 @@ export function executeAiDeleteCommand(params: {
   const fmt = (minor: number) =>
     formatCurrencyAmount(minor, params.currency.symbol, params.currency.minorMultiplier);
 
-  if (recordOrCheckCommandKey(params.requestKey ? `delete:${params.requestKey}` : undefined)) {
+  const deleteDedupeKey = params.requestKey ? `delete:${params.requestKey}` : undefined;
+  if (deleteDedupeKey && executedCommandKeys.has(deleteDedupeKey)) {
     return {
       status: 'executed',
+      writeStatus: 'saved',
       message: `Deleted ${fmt(target.amount)} ${target.type} for ${target.merchant}.`,
       undo: () => restoreTransaction(target, { balancesSetAt: params.balancesSetAt }),
       transaction: target,
     };
   }
 
-  deleteTransaction(target, { balancesSetAt: params.balancesSetAt });
+  const writeStatus = await deleteTransaction(target, { balancesSetAt: params.balancesSetAt });
+  recordOrCheckCommandKey(deleteDedupeKey);
 
   return {
     status: 'executed',
-    message: `Deleted ${fmt(target.amount)} ${target.type} for ${target.merchant}.`,
+    writeStatus,
+    message:
+      writeStatus === 'queued'
+        ? `Queued deletion of ${fmt(target.amount)} ${target.type} for ${target.merchant} — will sync when online.`
+        : `Deleted ${fmt(target.amount)} ${target.type} for ${target.merchant}.`,
     transaction: target,
     undo: () => restoreTransaction(target, { balancesSetAt: params.balancesSetAt }),
   };

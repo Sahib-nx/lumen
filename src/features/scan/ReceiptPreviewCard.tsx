@@ -115,7 +115,7 @@ export function ReceiptPreviewCard({
     ]);
   }, []);
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (savingLockRef.current) return;
 
     const cleanDate = dateIso.trim();
@@ -139,7 +139,7 @@ export function ReceiptPreviewCard({
     setSaveState('loading');
     try {
       const cleanMerchant = merchant.trim() || 'Receipt';
-      const result = commitExtractedTransactions({
+      const result = await commitExtractedTransactions({
         items: [
           {
             amountMajor: totalMajor,
@@ -188,11 +188,26 @@ export function ReceiptPreviewCard({
       void hapticSuccess();
       showToast({
         message: result.confirmationMessage,
-        variant: 'success',
+        variant: result.status === 'queued' ? 'info' : 'success',
         actionLabel: 'Undo',
         onAction: () => {
-          result.undo();
-          showToast({ message: 'Undid receipt expense.', variant: 'info' });
+          void result
+            .undo()
+            .then((undoStatus) => {
+              showToast({
+                message:
+                  undoStatus === 'queued'
+                    ? 'Queued undo for receipt expense.'
+                    : 'Undid receipt expense.',
+                variant: 'info',
+              });
+            })
+            .catch((err: unknown) => {
+              showToast({
+                message: err instanceof Error ? err.message : 'Could not undo receipt expense.',
+                variant: 'danger',
+              });
+            });
         },
       });
 

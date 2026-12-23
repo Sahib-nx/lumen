@@ -11,7 +11,13 @@ export {
   resetAiRateLimit,
   setCachedAiValue,
 } from './cacheAndQuota';
-export { generateStructuredJson, streamAiText, testGeminiApiKey, testSavedGeminiKey } from './client';
+export {
+  generateStructuredJson,
+  streamAiText,
+  testGeminiApiKey,
+  testGeminiApiKeySlot,
+  testSavedGeminiKey,
+} from './client';
 export {
   DEFAULT_GEMINI_MODEL,
   GEMINI_MODEL_OPTIONS,
@@ -21,15 +27,39 @@ export {
 } from './config';
 export {
   acknowledgeGeminiPrivacy,
+  GEMINI_ALL_KEYS_EXHAUSTED_MESSAGE,
+  GEMINI_ALL_KEYS_INVALID_MESSAGE,
   GEMINI_API_TERMS_URL,
+  GEMINI_KEY_COOLDOWN_BASE_MS,
+  GEMINI_KEY_COOLDOWN_MAX_MS,
+  GEMINI_KEY_SLOTS,
   GEMINI_PRIVACY_NOTICE_TEXT,
+  GEMINI_PROJECT_QUOTA_NOTE,
   getGeminiApiKey,
+  getGeminiApiKeyForSlot,
+  getGeminiKeySlotHealth,
+  getNextGeminiKeyCandidate,
   hydrateGeminiKeyStatus,
+  markGeminiKeyAvailable,
+  markGeminiKeyInvalid,
+  markGeminiKeyQuotaExhausted,
+  markGeminiKeyTesting,
   maskGeminiApiKey,
+  migrateLegacyGeminiKey,
+  redactGeminiSecret,
   removeGeminiApiKey,
+  removeGeminiApiKeySlot,
+  resetGeminiKeyHealth,
   resetGeminiPrivacyAck,
+  resolveEligibleGeminiKeyCandidates,
+  resolveNoEligibleKeyError,
   saveGeminiApiKey,
+  saveGeminiApiKeySlot,
   useGeminiKeyStore,
+  type GeminiKeySlot,
+  type GeminiKeySlotState,
+  type GeminiKeySlotStatus,
+  type ResolvedGeminiKeyCandidate,
 } from './keyStore';
 export {
   getLocalMerchantMap,

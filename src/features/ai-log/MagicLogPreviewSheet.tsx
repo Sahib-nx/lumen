@@ -96,7 +96,7 @@ export function MagicLogPreviewSheet({
     }
   }, [editableTranscript, onReparseTranscript, reparsing]);
 
-  const handleSaveAll = useCallback(() => {
+  const handleSaveAll = useCallback(async () => {
     if (savingLockRef.current) return;
     if (drafts.length === 0) {
       onClose();
@@ -113,7 +113,7 @@ export function MagicLogPreviewSheet({
     savingLockRef.current = true;
     setSaveState('loading');
     try {
-      const result = commitExtractedTransactions({
+      const result = await commitExtractedTransactions({
         items: drafts.map((d) => ({
           amountMajor: d.amountMajor,
           type: d.type,
@@ -135,11 +135,26 @@ export function MagicLogPreviewSheet({
       void hapticSuccess();
       showToast({
         message: result.confirmationMessage,
-        variant: 'success',
+        variant: result.status === 'queued' ? 'info' : 'success',
         actionLabel: 'Undo',
         onAction: () => {
-          result.undo();
-          showToast({ message: 'Undid saved transaction.', variant: 'info' });
+          void result
+            .undo()
+            .then((undoStatus) => {
+              showToast({
+                message:
+                  undoStatus === 'queued'
+                    ? 'Queued undo for transaction.'
+                    : 'Undid saved transaction.',
+                variant: 'info',
+              });
+            })
+            .catch((err: unknown) => {
+              showToast({
+                message: err instanceof Error ? err.message : 'Could not undo transaction.',
+                variant: 'danger',
+              });
+            });
         },
       });
       onSaved?.();

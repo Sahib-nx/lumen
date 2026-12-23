@@ -1,13 +1,14 @@
 import { Platform } from 'react-native';
 
 import {
+  computePcmDurationMs,
   computeRmsNormalized,
   downsampleTo16kHz,
   int16PcmToBase64,
 } from './pcmAudio';
 
 export interface AudioInputCallbacks {
-  onPcmChunkBase64: (base64Pcm16k: string, levelNormalized: number) => void;
+  onPcmChunkBase64: (base64Pcm16k: string, levelNormalized: number, durationMs?: number) => void;
   onLevel: (levelNormalized: number) => void;
   onError: (message: string) => void;
 }
@@ -137,7 +138,11 @@ export class AudioInputManager {
         callbacks.onLevel(level);
         const pcm16 = downsampleTo16kHz(channelData, event.buffer.sampleRate);
         if (pcm16.length > 0) {
-          callbacks.onPcmChunkBase64(int16PcmToBase64(pcm16), level);
+          callbacks.onPcmChunkBase64(
+            int16PcmToBase64(pcm16),
+            level,
+            computePcmDurationMs(pcm16.length, 16_000)
+          );
         }
       }
     );
