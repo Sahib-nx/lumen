@@ -266,11 +266,14 @@ export function LumaVoiceScreen() {
               style={[
                 styles.micDot,
                 {
-                  backgroundColor: isMicActive
-                    ? '#c4b5fd'
-                    : snapshot.muted
-                      ? LUMA_VOICE_COLORS.yellow
-                      : 'rgba(233, 213, 255, 0.35)',
+                  backgroundColor:
+                    snapshot.state === 'luma_speaking'
+                      ? '#ff9d72'
+                      : isMicActive
+                        ? '#5fd0c4'
+                        : snapshot.muted
+                          ? LUMA_VOICE_COLORS.yellow
+                          : 'rgba(196, 181, 253, 0.4)',
                 },
               ]}
             />

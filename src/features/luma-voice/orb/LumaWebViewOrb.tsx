@@ -205,6 +205,7 @@ export const LumaWebViewOrb = forwardRef<LumaWebViewOrbHandle, LumaWebViewOrbPro
         mediaPlaybackRequiresUserAction
         mixedContentMode="never"
         onError={() => setWebglFailed(true)}
+        onRenderProcessGone={() => setWebglFailed(true)}
         onMessage={handleMessage}
         originWhitelist={['*']}
         overScrollMode="never"

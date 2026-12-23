@@ -366,19 +366,33 @@ describe('Stage 1.5 — Casual conversation recovery & offline custom Voice Core
     client.close();
   });
 
-  it('bundles the custom Voice Core orb 100% offline with typed bridge and throttled levels', () => {
+  it('bundles the new Luna Voice Core orb 100% offline with all 8 states, shockwaves, no fake audio, and throttled bridge', () => {
     expect(VOICE_CORE_HTML).not.toMatch(/https?:\/\/cdn\.jsdelivr\.net/i);
+    expect(VOICE_CORE_HTML).not.toMatch(/https?:\/\/fonts\.googleapis\.com/i);
+    expect(VOICE_CORE_HTML).not.toContain('getUserMedia');
+    expect(VOICE_CORE_HTML).not.toContain('SpeechRecognition');
+    expect(VOICE_CORE_HTML).not.toContain('speechSynthesis');
+    expect(VOICE_CORE_HTML).not.toContain('function sim(');
     expect(VOICE_CORE_HTML).toContain('window.lumaOrb');
     expect(VOICE_CORE_HTML).toContain('UnrealBloomPass');
+    expect(VOICE_CORE_HTML).toContain('tintTo');
+    expect(VOICE_CORE_HTML).toContain('nebRT');
+    expect(VOICE_CORE_HTML).toContain('uRb[8]');
+    expect(VOICE_CORE_HTML).toContain('function govern(');
     expect(VOICE_CORE_HTML).toContain('thinking');
     expect(VOICE_CORE_HTML).toContain('muted');
+    expect(VOICE_CORE_HTML).toContain('connecting');
+    expect(VOICE_CORE_HTML).toContain('error');
 
     expect(mapSessionToOrbState('idle', false).state).toBe('idle');
+    expect(mapSessionToOrbState('connecting', false).state).toBe('connecting');
     expect(mapSessionToOrbState('listening', false).state).toBe('listening');
+    expect(mapSessionToOrbState('user_speaking', false).state).toBe('listening');
     expect(mapSessionToOrbState('thinking', false).state).toBe('thinking');
     expect(mapSessionToOrbState('luma_speaking', false).state).toBe('talking');
     expect(mapSessionToOrbState('interrupted', false).state).toBe('interrupted');
     expect(mapSessionToOrbState('listening', true).state).toBe('muted');
+    expect(mapSessionToOrbState('error', false).state).toBe('error');
 
     expect(buildOrbInjectScript({ type: 'state', state: 'thinking', label: 'Thinking' })).toContain(
       'window.lumaOrb.receive'
