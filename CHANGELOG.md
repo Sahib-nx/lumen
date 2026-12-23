@@ -1,3 +1,9 @@
+## [1.14.0](https://github.com/Sahib-nx/lumen/compare/v1.13.0...v1.14.0) (2026-12-23)
+
+### Features
+
+* fix-gemini-live-problem2 ([1227e23](https://github.com/Sahib-nx/lumen/commit/1227e23d3c0142cdbd9bd85b54f79c483e75905f))
+
 ## [1.13.0](https://github.com/Sahib-nx/lumen/compare/v1.12.0...v1.13.0) (2026-12-23)
 
 ### Features
