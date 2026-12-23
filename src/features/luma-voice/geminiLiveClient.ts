@@ -157,8 +157,8 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const ERROR_CLOSE_GRACE_MS = 1_500;
 /** Close idle Live sessions promptly (~28s without speech or assistant output). */
 export const DEFAULT_LIVE_IDLE_TIMEOUT_MS = 28_000;
-/** Caps runaway spoken responses to protect free-tier quota. */
-export const DEFAULT_LIVE_MAX_OUTPUT_TOKENS = 256;
+/** Caps runaway spoken responses while leaving headroom for native audio + thoughts. */
+export const DEFAULT_LIVE_MAX_OUTPUT_TOKENS = 512;
 
 export const LIVE_QUOTA_COOLDOWN_BASE_MS = 30_000;
 export const LIVE_QUOTA_COOLDOWN_MAX_MS = 120_000;
@@ -319,10 +319,13 @@ export function buildLumaLiveSystemInstruction(params: {
     'CONVERSATION RULES (important):',
     '- Casual conversation, greetings, introductions, identity questions (like "So, you are Luma, huh?" or "Who are you?"), jokes, acknowledgements, follow-ups, and general questions MUST be answered directly and naturally in speech WITHOUT calling any tool.',
     '- NEVER call a tool just because the user mentioned money casually or asked about your identity/capabilities.',
-    '- For personal-finance data questions (budget, spending, balances, goals), call the matching read tool so every figure is exact. Never guess or invent numbers.',
-    '- For explicit expense or income logging, call propose_transaction first and ask for explicit confirmation using the returned prompt. NEVER claim a transaction was saved before confirm_pending_action returns status="saved".',
-    '- If a financial request is ambiguous or missing amount/item, ask a brief clarifying question instead of guessing.',
-    '- Only call confirm_pending_action after the user explicitly confirms (e.g. "yes", "add it", "confirm", "haan"). If they decline, call cancel_pending_action.',
+    '- For any personal-finance data query (budget, daily allowance, spending, history, balances, Udhaar/debts, recurring bills, goals, events, prices, categories, affordability), call the matching read tool first so every number is exact. Never guess or invent figures.',
+    '- When answering daily budget questions, explain carryover/overspending from prior days clearly using todayBaseAllocation, carryoverFromPriorDays, deficitCarriedForward, todayOpeningAllowance, and todayAvailable returned by get_budget_summary.',
+    '- In Udhaar, direction="theyOwe" means you lent money (they owe you); direction="iOwe" means you borrowed money (you owe them).',
+    '- For ANY write, edit, delete, Udhaar entry/repayment, budget update, balance update, recurring bill change, goal action, or event add, ALWAYS call the matching propose_* tool (such as propose_transaction, propose_udhaar_action, propose_budget_update, propose_balance_update, propose_recurring_action, or propose_goal_action) first and ask for explicit confirmation using the returned prompt.',
+    '- NEVER claim an action was saved before confirm_pending_action returns status="saved". If it returns status="queued", say it is queued offline and will sync when online.',
+    '- If essential info (amount, person, direction, item, or ambiguous match) is missing, ask a brief clarifying question instead of guessing.',
+    '- Only call confirm_pending_action after the user explicitly confirms (e.g. "yes", "add it", "do it", "go ahead", "confirm", "haan"). If they decline, call cancel_pending_action.',
   ].join('\n');
 }
 
@@ -777,6 +780,25 @@ export class GeminiLiveClient {
             mimeType: 'audio/pcm;rate=16000',
             data: pcm16kBase64,
           },
+        },
+      })
+    );
+  }
+
+  /**
+   * Signals Gemini Live that the client paused sending microphone audio so
+   * server-side automatic VAD flushes buffered speech and responds promptly
+   * instead of hanging while waiting for more silence frames.
+   */
+  sendAudioStreamEnd(): void {
+    if (!this.ws || !this.setupDone) {
+      return;
+    }
+    this.resetIdleTimer();
+    this.ws.send(
+      JSON.stringify({
+        realtimeInput: {
+          audioStreamEnd: true,
         },
       })
     );

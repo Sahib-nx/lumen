@@ -7,11 +7,16 @@ import {
   query,
   setDoc,
   where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 
 import { useAuthStore } from '@/features/auth/authStore';
 import { cacheMonthlyBudgetMinor } from '@/features/profile/api';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
+import {
+  commitBatchWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
 import type { Budget } from '@/types/finance';
 
 export interface UseBudgetsResult {
@@ -102,4 +107,40 @@ export function setCategoryBudget(month: string, categoryId: string, limitMinor:
       { merge: true }
     ).catch(() => undefined);
   }
+}
+
+export async function setCategoryBudgetAsync(
+  month: string,
+  categoryId: string,
+  limitMinor: number
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    throw new Error('You must be signed in to update a budget.');
+  }
+  const roundedLimit = Math.round(limitMinor);
+  if (!Number.isFinite(roundedLimit) || roundedLimit <= 0) {
+    throw new Error('Budget limit must be greater than zero.');
+  }
+
+  const batch = writeBatch(firestore);
+  batch.set(
+    doc(firestore, 'users', uid, 'budgets', `${month}_${categoryId}`),
+    { categoryId, month, limit: roundedLimit },
+    { merge: true }
+  );
+  if (categoryId === 'overall') {
+    batch.set(
+      doc(firestore, 'users', uid),
+      { monthlyBudgetLimit: roundedLimit },
+      { merge: true }
+    );
+  }
+
+  const status = await commitBatchWithStatus(batch);
+  if (categoryId === 'overall') {
+    cacheMonthlyBudgetMinor(uid, roundedLimit);
+  }
+  return status;
 }

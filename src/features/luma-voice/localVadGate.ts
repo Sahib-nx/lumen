@@ -31,20 +31,21 @@ interface BufferedChunk {
   durationMs: number;
 }
 
-export const DEFAULT_VAD_SPEECH_START_THRESHOLD = 0.035;
-export const DEFAULT_VAD_SPEECH_CONTINUE_THRESHOLD = 0.02;
-export const DEFAULT_VAD_PRE_ROLL_MS = 300;
-export const DEFAULT_VAD_HANGOVER_MS = 800;
+export const DEFAULT_VAD_SPEECH_START_THRESHOLD = 0.026;
+export const DEFAULT_VAD_SPEECH_CONTINUE_THRESHOLD = 0.015;
+export const DEFAULT_VAD_PRE_ROLL_MS = 360;
+export const DEFAULT_VAD_HANGOVER_MS = 950;
 export const DEFAULT_VAD_CHUNK_DURATION_MS = 64;
 
-const MAX_NOISE_FLOOR = 0.025;
-const NOISE_FLOOR_MARGIN = 0.018;
+const MAX_NOISE_FLOOR = 0.018;
+const NOISE_FLOOR_MARGIN = 0.012;
 const NOISE_FLOOR_ALPHA = 0.08;
 
 /**
  * Zero-dependency local energy VAD with hysteresis, bounded adaptive noise floor,
- * ~300ms pre-roll ring buffer, and ~800ms pause hangover. Prevents continuous silence
- * upload to Gemini Live without clipping quiet speech onsets or natural pauses.
+ * ~360ms pre-roll ring buffer, and ~950ms pause hangover. Prevents continuous silence
+ * upload while preserving quiet speech onsets, natural mid-sentence pauses, and
+ * clean `'ended'` transitions so the caller can send `audioStreamEnd: true` to Gemini Live.
  */
 export class LocalVadGate {
   private readonly speechStartThreshold: number;

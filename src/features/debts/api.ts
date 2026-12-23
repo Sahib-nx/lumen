@@ -23,6 +23,10 @@ import {
 } from '@/features/transactions/balanceMath';
 import { type MutationBalanceOptions } from '@/features/transactions/mutations';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
+import {
+  commitBatchWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
 import type {
   AccountBalances,
   DebtDirection,
@@ -362,4 +366,138 @@ export function restoreDebt(
   applyDebtBalanceDelta(batch, firestore, uid, netDelta);
 
   void batch.commit().catch(() => undefined);
+}
+
+/**
+ * Awaited offline-aware Udhaar creation adapter for Luma Voice.
+ * Reuses exact debt & balance delta math and reports `'saved' | 'queued'`.
+ */
+export async function addDebtAsync(
+  input: NewDebtInput,
+  options?: MutationBalanceOptions
+): Promise<{ debtId: string; status: FirestoreWriteStatus }> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to add an Udhaar entry.');
+
+  const person = input.person.trim().slice(0, 80);
+  if (!person) throw new Error('Enter the person’s name.');
+
+  const amount = Math.round(input.amount);
+  if (amount <= 0) throw new Error('Amount must be greater than zero.');
+
+  const account = normalizeAccount(input.account);
+  const createdTs = Timestamp.now();
+  const skipBalanceChange = input.skipBalanceChange === true;
+
+  const batch = writeBatch(firestore);
+  const debtRef = doc(collection(firestore, 'users', uid, 'debts'));
+  const debtId = debtRef?.id ?? `debt_${Date.now()}`;
+
+  batch.set(debtRef, {
+    person,
+    amount,
+    direction: input.direction,
+    account,
+    date: Timestamp.fromDate(input.date),
+    note: input.note.trim().slice(0, 500),
+    payments: [],
+    skipBalanceChange,
+    createdAt: createdTs,
+  });
+
+  const balancesSetAt = resolveBalancesSetAt(options);
+  if (!skipBalanceChange && shouldAffectBalances(createdTs, balancesSetAt)) {
+    applyDebtBalanceDelta(
+      batch,
+      firestore,
+      uid,
+      computeDebtPrincipalBalanceDelta(input.direction, account, amount, false)
+    );
+  }
+
+  const status = await commitBatchWithStatus(batch);
+  return { debtId, status };
+}
+
+/**
+ * Awaited offline-aware Udhaar repayment adapter for Luma Voice.
+ */
+export async function addDebtPaymentAsync(
+  debt: DebtEntry,
+  paymentInput: NewDebtPaymentInput,
+  options?: MutationBalanceOptions
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to record a payment.');
+
+  const amount = Math.round(paymentInput.amount);
+  if (amount <= 0) throw new Error('Payment amount must be greater than zero.');
+
+  const account = normalizeAccount(paymentInput.account);
+  const paymentTs = Timestamp.now();
+  const skipBalanceChange = paymentInput.skipBalanceChange === true;
+
+  const nextPayment: DebtPayment = {
+    id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    amount,
+    account,
+    date: Timestamp.fromDate(paymentInput.date),
+    note: paymentInput.note.trim().slice(0, 200),
+    skipBalanceChange,
+    createdAt: paymentTs,
+  };
+
+  const nextPayments = [...debt.payments, nextPayment];
+  const batch = writeBatch(firestore);
+
+  batch.set(
+    doc(firestore, 'users', uid, 'debts', debt.id),
+    {
+      payments: nextPayments.map((p) => ({
+        id: p.id,
+        amount: p.amount,
+        account: p.account,
+        date: p.date,
+        note: p.note,
+        skipBalanceChange: p.skipBalanceChange === true,
+        createdAt: p.createdAt ?? p.date,
+      })),
+    },
+    { merge: true }
+  );
+
+  const balancesSetAt = resolveBalancesSetAt(options);
+  if (!skipBalanceChange && shouldAffectBalances(paymentTs, balancesSetAt)) {
+    applyDebtBalanceDelta(
+      batch,
+      firestore,
+      uid,
+      computeDebtPaymentBalanceDelta(debt.direction, account, amount, false)
+    );
+  }
+
+  return commitBatchWithStatus(batch);
+}
+
+/**
+ * Awaited offline-aware Udhaar delete adapter for Luma Voice.
+ */
+export async function deleteDebtAsync(
+  existing: DebtEntry,
+  options?: MutationBalanceOptions
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to delete an Udhaar entry.');
+
+  const batch = writeBatch(firestore);
+  batch.delete(doc(firestore, 'users', uid, 'debts', existing.id));
+
+  const balancesSetAt = resolveBalancesSetAt(options);
+  const netDelta = computeDebtNetBalanceDelta(existing, balancesSetAt);
+  applyDebtBalanceDelta(batch, firestore, uid, invertBalanceDelta(netDelta));
+
+  return commitBatchWithStatus(batch);
 }

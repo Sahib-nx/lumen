@@ -25,6 +25,11 @@ import {
 import { type MutationBalanceOptions } from '@/features/transactions/mutations';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
 import {
+  commitBatchWithStatus,
+  setDocWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
+import {
   cancelRecurringBillReminder,
   syncRecurringBillReminder,
 } from '@/lib/notifications/dailyPulse';
@@ -375,4 +380,196 @@ export function skipRecurringOccurrence(
     CURRENCY_MAP[currencyCode],
     { promptPermission: false }
   ).catch(() => undefined);
+}
+
+function buildRecurringPayload(input: NewRecurringInput) {
+  const amount = Math.round(input.amount);
+  if (amount <= 0) throw new Error('Amount must be greater than zero.');
+  const trimmedName = input.name.trim();
+  if (!trimmedName) throw new Error('Enter a name for this recurring item.');
+  const dueDate = new Date(
+    input.nextDueDate.getFullYear(),
+    input.nextDueDate.getMonth(),
+    input.nextDueDate.getDate(),
+    12,
+    0,
+    0,
+    0
+  );
+  return {
+    name: trimmedName.slice(0, 80),
+    amount,
+    type: input.type,
+    categoryId: input.categoryId,
+    account: normalizeAccount(input.account),
+    frequency: input.frequency,
+    nextDueDate: Timestamp.fromDate(dueDate),
+    active: input.active,
+  };
+}
+
+export async function addRecurringItemAsync(
+  input: NewRecurringInput,
+  currencyCode: CurrencyCode = 'INR'
+): Promise<{ recurringId: string; status: FirestoreWriteStatus }> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to add a recurring item.');
+
+  const ref = doc(collection(firestore, 'users', uid, 'recurring'));
+  const recurringId = ref?.id ?? `rec_${Date.now()}`;
+  const payload = buildRecurringPayload(input);
+  const status = await setDocWithStatus(ref, payload);
+
+  void syncRecurringBillReminder(
+    { id: recurringId, ...payload, hasPendingWrites: status === 'queued' },
+    CURRENCY_MAP[currencyCode],
+    { promptPermission: true }
+  ).catch(() => undefined);
+
+  return { recurringId, status };
+}
+
+export async function updateRecurringItemAsync(
+  existingId: string,
+  input: NewRecurringInput,
+  currencyCode: CurrencyCode = 'INR'
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to update a recurring item.');
+
+  const payload = buildRecurringPayload(input);
+  const status = await setDocWithStatus(
+    doc(firestore, 'users', uid, 'recurring', existingId),
+    payload,
+    { merge: true }
+  );
+
+  void syncRecurringBillReminder(
+    { id: existingId, ...payload, hasPendingWrites: status === 'queued' },
+    CURRENCY_MAP[currencyCode],
+    { promptPermission: true }
+  ).catch(() => undefined);
+
+  return status;
+}
+
+export async function markRecurringPaidAsync(
+  item: RecurringItem,
+  currencyCode: CurrencyCode = 'INR',
+  options?: MutationBalanceOptions
+): Promise<{ status: FirestoreWriteStatus; skippedDuplicate?: boolean }> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to record recurring payment.');
+
+  const dueDate = item.nextDueDate.toDate();
+  const txId = buildRecurringTransactionId(item.id, dueDate);
+  const lockKey = `${uid}:${txId}`;
+  if (inFlightOccurrences.has(lockKey)) {
+    return { status: 'saved', skippedDuplicate: true };
+  }
+  inFlightOccurrences.add(lockKey);
+
+  try {
+    const amount = Math.round(item.amount);
+    const account = normalizeAccount(item.account);
+    const txDate = new Date();
+    const createdTs = Timestamp.now();
+    const month = getMonthKey(txDate);
+    const nextDue = advanceDueDate(dueDate, item.frequency);
+    const nextDueTs = Timestamp.fromDate(nextDue);
+
+    const batch = writeBatch(firestore);
+    const txRef = doc(firestore, 'users', uid, 'transactions', txId);
+    const summaryRef = doc(firestore, 'users', uid, 'summaries', month);
+    const recurringRef = doc(firestore, 'users', uid, 'recurring', item.id);
+
+    batch.set(txRef, {
+      amount,
+      type: item.type,
+      account,
+      categoryId: item.categoryId,
+      merchant: item.name.trim(),
+      note: `Recurring (${item.frequency})`,
+      date: Timestamp.fromDate(txDate),
+      source: 'manual',
+      createdAt: createdTs,
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(
+      summaryRef,
+      {
+        totalSpent: increment(item.type === 'expense' ? amount : 0),
+        totalIncome: increment(item.type === 'income' ? amount : 0),
+        byCategory: item.type === 'expense' ? { [item.categoryId]: increment(amount) } : {},
+      },
+      { merge: true }
+    );
+
+    const merchantKey = normalizeMerchantKey(item.name);
+    if (merchantKey.length > 0) {
+      batch.set(
+        doc(firestore, 'users', uid, 'merchantMemory', merchantKey),
+        { categoryId: item.categoryId },
+        { merge: true }
+      );
+    }
+
+    const balancesSetAt =
+      options && 'balancesSetAt' in options
+        ? (options.balancesSetAt ?? null)
+        : getActiveBalancesSetAt();
+
+    if (shouldAffectBalances(createdTs, balancesSetAt)) {
+      const delta = computeTransactionBalanceDelta(item.type, account, amount);
+      const balancesPatch: Record<string, ReturnType<typeof increment>> = {};
+      if (delta.bank !== 0) balancesPatch.bank = increment(delta.bank);
+      if (delta.cash !== 0) balancesPatch.cash = increment(delta.cash);
+      if (delta.bank !== 0 || delta.cash !== 0) {
+        batch.set(doc(firestore, 'users', uid), { balances: balancesPatch }, { merge: true });
+      }
+    }
+
+    batch.set(recurringRef, { nextDueDate: nextDueTs }, { merge: true });
+    const status = await commitBatchWithStatus(batch);
+
+    useStreakStore.getState().recordLog(txDate);
+    void syncRecurringBillReminder(
+      { ...item, nextDueDate: nextDueTs },
+      CURRENCY_MAP[currencyCode],
+      { promptPermission: false }
+    ).catch(() => undefined);
+
+    return { status };
+  } finally {
+    inFlightOccurrences.delete(lockKey);
+  }
+}
+
+export async function skipRecurringOccurrenceAsync(
+  item: RecurringItem,
+  currencyCode: CurrencyCode = 'INR'
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to skip a recurring bill.');
+
+  const nextDue = advanceDueDate(item.nextDueDate.toDate(), item.frequency);
+  const nextDueTs = Timestamp.fromDate(nextDue);
+  const status = await setDocWithStatus(
+    doc(firestore, 'users', uid, 'recurring', item.id),
+    { nextDueDate: nextDueTs },
+    { merge: true }
+  );
+
+  void syncRecurringBillReminder(
+    { ...item, nextDueDate: nextDueTs },
+    CURRENCY_MAP[currencyCode],
+    { promptPermission: false }
+  ).catch(() => undefined);
+
+  return status;
 }

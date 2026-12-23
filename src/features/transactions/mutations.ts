@@ -1,4 +1,3 @@
-import NetInfo from '@react-native-community/netinfo';
 import {
   collection,
   doc,
@@ -19,6 +18,10 @@ import {
 } from '@/features/items/api';
 import { getActiveBalancesSetAt } from '@/features/profile/api';
 import { requireFirebaseServices } from '@/lib/firebase';
+import {
+  commitBatchWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
 import { getMonthKey, normalizeMerchantKey } from '@/lib/utils/date';
 import type {
   AccountBalances,
@@ -41,7 +44,7 @@ export interface MutationBalanceOptions {
   requestKey?: string;
 }
 
-export type TransactionWriteStatus = 'saved' | 'queued';
+export type TransactionWriteStatus = FirestoreWriteStatus;
 
 export interface TransactionMutationResult {
   txId: string;
@@ -49,7 +52,6 @@ export interface TransactionMutationResult {
 }
 
 const REQUEST_DEDUPE_TTL_MS = 2 * 60 * 1000;
-const NETINFO_CHECK_TIMEOUT_MS = 2_000;
 
 const recentCreateRequests = new Map<
   string,
@@ -74,42 +76,6 @@ function resolveDedupedCreate(
   }
   const existing = recentCreateRequests.get(requestKey);
   return existing ? { txId: existing.txId, status: existing.status } : null;
-}
-
-async function isExplicitlyOffline(): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    const state = await Promise.race([
-      NetInfo.fetch(),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), NETINFO_CHECK_TIMEOUT_MS);
-      }),
-    ]);
-    return Boolean(state && (state.isConnected === false || state.isInternetReachable === false));
-  } catch {
-    return false;
-  } finally {
-    if (timer) {
-      clearTimeout(timer);
-    }
-  }
-}
-
-/**
- * Awaits Firestore batch commit when online so errors propagate honestly.
- * When NetInfo explicitly reports offline, lets Firestore's offline persistence
- * queue the batch and reports `'queued'` instead of falsely claiming `'saved'`.
- */
-async function commitBatchWithStatus(batch: WriteBatch): Promise<TransactionWriteStatus> {
-  const offline = await isExplicitlyOffline();
-  if (offline) {
-    // Firestore offline writes stay pending until reconnection; avoid hanging the UI
-    // and avoid unhandled rejection while accurately reporting 'queued'.
-    void batch.commit().catch(() => undefined);
-    return 'queued';
-  }
-  await batch.commit();
-  return 'saved';
 }
 
 function parseDocTimestamp(value: unknown, fallback: Timestamp): Timestamp {

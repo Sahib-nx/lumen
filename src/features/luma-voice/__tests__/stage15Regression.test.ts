@@ -220,24 +220,24 @@ describe('Stage 1.5 — Casual conversation recovery & offline custom Voice Core
       expect(h.getSnapshot().state).toBe('listening');
       expect(h.getSnapshot().lumaTranscript).toBe('Yes, Sahib. What can I do for you?');
 
-      // Stalled user utterance turn recovers cleanly to listening
+      // Stalled user utterance turn waits for full hangover, enters thinking, and recovers honestly
       h.emitInputTranscript('How much did I spend today?');
       h.emitMicChunk('VOICE', 0.25);
       expect(h.getSnapshot().state).toBe('user_speaking');
-      jest.advanceTimersByTime(600);
-      h.emitMicChunk('SILENT', 0.01);
+      jest.advanceTimersByTime(1000);
+      h.emitMicChunk('SILENT', 0.005);
       expect(h.getSnapshot().state).toBe('thinking');
       jest.advanceTimersByTime(130);
       expect(h.getSnapshot().state).toBe('listening');
       expect(h.getSnapshot().lumaTranscript).toContain("Didn't catch a reply");
 
-      // Brief noise spike with NO transcript returns silently to listening
+      // Brief noise spike with NO transcript also closes cleanly and recovers back to listening
       h.emitMicChunk('NOISE', 0.25);
       expect(h.getSnapshot().state).toBe('user_speaking');
-      jest.advanceTimersByTime(600);
-      h.emitMicChunk('SILENT', 0.01);
+      jest.advanceTimersByTime(1000);
+      h.emitMicChunk('SILENT', 0.005);
       expect(h.getSnapshot().state).toBe('thinking');
-      jest.advanceTimersByTime(60);
+      jest.advanceTimersByTime(130);
       expect(h.getSnapshot().state).toBe('listening');
 
       await h.manager.stop();

@@ -14,6 +14,10 @@ import {
 import { useAuthStore } from '@/features/auth/authStore';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
 import {
+  setDocWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
+import {
   cancelSeasonEventReminder,
   syncSeasonEventReminder,
 } from '@/lib/notifications/dailyPulse';
@@ -179,4 +183,40 @@ export function deleteSeasonEvent(eventId: string): void {
 
   void deleteDoc(doc(firestore, 'users', uid, 'events', eventId)).catch(() => undefined);
   void cancelSeasonEventReminder(eventId).catch(() => undefined);
+}
+
+export async function addSeasonEventAsync(
+  input: NewSeasonEventInput,
+  currencyCode: CurrencyCode = 'INR'
+): Promise<{ eventId: string; status: FirestoreWriteStatus }> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) throw new Error('You must be signed in to save an event.');
+
+  const trimmedName = input.name.trim().slice(0, 80);
+  if (!trimmedName) throw new Error('Enter an event name.');
+
+  const expectedCost = Math.round(input.expectedCost);
+  if (expectedCost <= 0) throw new Error('Expected cost must be greater than zero.');
+
+  const alreadySaved = Math.max(0, Math.round(input.alreadySaved));
+  const dateTs = toNoonTimestamp(input.date);
+
+  const ref = doc(collection(firestore, 'users', uid, 'events'));
+  const eventId = ref?.id ?? `event_${Date.now()}`;
+  const payload = {
+    name: trimmedName,
+    date: dateTs,
+    expectedCost,
+    alreadySaved,
+  };
+
+  const status = await setDocWithStatus(ref, payload);
+  void syncSeasonEventReminder(
+    { id: eventId, ...payload, hasPendingWrites: status === 'queued' },
+    CURRENCY_MAP[currencyCode],
+    { promptPermission: true }
+  ).catch(() => undefined);
+
+  return { eventId, status };
 }

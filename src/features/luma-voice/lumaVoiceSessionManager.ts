@@ -33,6 +33,7 @@ import {
 import {
   executeLumaToolCall,
   LUMA_LIVE_TOOL_DECLARATIONS,
+  matchVoiceConfirmationIntent,
   persistPendingLumaAction,
   type LumaPendingAction,
 } from './lumaTools';
@@ -75,16 +76,9 @@ export interface LumaSessionStartParams {
   callbacks: LumaSessionCallbacks;
 }
 
-const USER_SPEECH_ACTIVE_THRESHOLD = 0.08;
-const USER_SPEECH_SILENCE_HOLD_MS = 550;
-/**
- * Cooldown after Luma's speaker playback ends before reopening mic upload,
- * absorbing Android speaker buffer latency and room reverb so Luma never
- * hears and interrupts herself.
- */
-const ECHO_TAIL_COOLDOWN_MS = 500;
+const ECHO_TAIL_COOLDOWN_MS = 350;
 const NETINFO_TIMEOUT_MS = 3_000;
-const DEFAULT_THINKING_TIMEOUT_MS = 12_000;
+const DEFAULT_THINKING_TIMEOUT_MS = 10_000;
 const DEFAULT_NOISE_THINKING_TIMEOUT_MS = 3_500;
 
 export interface LumaSessionDependencies {
@@ -96,7 +90,9 @@ export interface LumaSessionDependencies {
     | 'sendTextTurn'
     | 'sendToolResponses'
     | 'close'
-  >;
+  > & {
+    sendAudioStreamEnd?: () => void;
+  };
   audioInput?: Pick<AudioInputManager, 'ensurePermission' | 'start' | 'stop' | 'setMuted'>;
   audioOutput?: Pick<AudioOutputManager, 'initialize' | 'enqueuePcm24kBase64' | 'interrupt' | 'dispose'>;
   getApiKey?: () => Promise<string | null>;
@@ -169,7 +165,6 @@ export class LumaVoiceSessionManager {
   private muted = false;
   private isSpeakingOut = false;
   private echoSuppressedUntilMs = 0;
-  private speechActiveUntilMs = 0;
   private visualState: LumaVisualState = 'idle';
   private interruptedTimer: ReturnType<typeof setTimeout> | null = null;
   private thinkingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -177,7 +172,11 @@ export class LumaVoiceSessionManager {
   private outputTranscriptBuffer = '';
   private inputTranscriptBuffer = '';
   private awaitingUserTurn = true;
+  private awaitingAssistantReply = false;
+  private receivedAssistantContentForTurn = false;
   private confirmingPending = false;
+  private lastConfirmedMessage: string | null = null;
+  private lastConfirmedAtMs = 0;
   private diagnostics: LumaLiveDiagnosticsCollector | null = null;
   private diagnosticSessionCounter = 0;
   private readonly handledToolCallIds = new Set<string>();
@@ -314,6 +313,10 @@ export class LumaVoiceSessionManager {
     this.outputTranscriptBuffer = '';
     this.inputTranscriptBuffer = '';
     this.awaitingUserTurn = true;
+    this.awaitingAssistantReply = false;
+    this.receivedAssistantContentForTurn = false;
+    this.lastConfirmedMessage = null;
+    this.lastConfirmedAtMs = 0;
     this.handledToolCallIds.clear();
     this.vadGate.reset();
     this.clearThinkingTimer();
@@ -501,6 +504,8 @@ export class LumaVoiceSessionManager {
         onAudioChunk24k: (chunk) => {
           if (!this.running) return;
           this.clearThinkingTimer();
+          this.receivedAssistantContentForTurn = true;
+          this.awaitingAssistantReply = false;
           if (this.outputTurnEnded) {
             this.outputTurnEnded = false;
             this.outputTranscriptBuffer = '';
@@ -514,9 +519,16 @@ export class LumaVoiceSessionManager {
           }
           this.inputTranscriptBuffer = (this.inputTranscriptBuffer + text).slice(-220);
           this.callbacks?.onSnapshot({ userTranscript: this.inputTranscriptBuffer.trim() });
+          // If the user's VAD utterance already ended and transcript just caught up,
+          // resolve an unambiguous confirmation/cancellation deterministically once.
+          if (!this.vadGate.isSpeechActive() && this.pendingAction) {
+            void this.tryResolvePendingVoiceIntent(this.inputTranscriptBuffer);
+          }
         },
         onOutputTranscript: (text) => {
           this.clearThinkingTimer();
+          this.receivedAssistantContentForTurn = true;
+          this.awaitingAssistantReply = false;
           if (this.outputTurnEnded) {
             this.outputTurnEnded = false;
             this.outputTranscriptBuffer = '';
@@ -531,6 +543,10 @@ export class LumaVoiceSessionManager {
           this.clearThinkingTimer();
           const userLine = this.inputTranscriptBuffer.trim();
           const assistantLine = this.outputTranscriptBuffer.trim();
+          const expectedEmptyReply =
+            this.awaitingAssistantReply &&
+            !this.receivedAssistantContentForTurn &&
+            !this.isSpeakingOut;
           if (userLine) {
             this.recentTranscriptNotes.push(`User: ${userLine.slice(0, 120)}`);
           }
@@ -543,7 +559,14 @@ export class LumaVoiceSessionManager {
           this.inputTranscriptBuffer = '';
           this.outputTurnEnded = true;
           this.awaitingUserTurn = true;
+          this.awaitingAssistantReply = false;
+          this.receivedAssistantContentForTurn = false;
           this.diagnostics?.onAssistantTurn();
+          if (expectedEmptyReply && this.running && this.visualState !== 'error') {
+            this.callbacks?.onSnapshot({
+              lumaTranscript: "Didn't catch a response — please say that again.",
+            });
+          }
           if (!this.isSpeakingOut && this.running && this.visualState !== 'error') {
             this.setVisualState('listening');
           }
@@ -652,8 +675,8 @@ export class LumaVoiceSessionManager {
             return;
           }
 
-          // Local VAD with ~300ms pre-roll stops continuous silence uploads while
-          // keeping quiet speech onsets and natural pauses intact.
+          // Local VAD with ~360ms pre-roll and ~950ms pause hangover stops continuous
+          // silence uploads while keeping quiet speech onsets and natural pauses intact.
           const vad = this.vadGate.process({
             base64Pcm,
             level,
@@ -666,15 +689,23 @@ export class LumaVoiceSessionManager {
             }
           }
 
-          if (level >= USER_SPEECH_ACTIVE_THRESHOLD) {
-            this.speechActiveUntilMs = nowMs + USER_SPEECH_SILENCE_HOLD_MS;
+          if (vad.transition === 'started') {
+            this.awaitingAssistantReply = false;
+            this.receivedAssistantContentForTurn = false;
             this.setVisualState('user_speaking');
-          } else if (
-            this.visualState === 'user_speaking' &&
-            nowMs > this.speechActiveUntilMs
-          ) {
+          } else if (vad.transition === 'ended') {
+            // Flush Gemini Live's server-side automatic VAD immediately so it
+            // generates a response right away instead of hanging on silence.
+            this.liveClient.sendAudioStreamEnd?.();
+            if (this.pendingAction) {
+              void this.tryResolvePendingVoiceIntent(this.inputTranscriptBuffer);
+            }
+            this.awaitingAssistantReply = true;
+            this.receivedAssistantContentForTurn = false;
             this.setVisualState('thinking');
-            this.armThinkingTimer(this.inputTranscriptBuffer.trim().length > 0);
+            this.armThinkingTimer(true);
+          } else if (vad.speechActive && this.visualState === 'listening') {
+            this.setVisualState('user_speaking');
           }
         },
         onLevel: (level) => {
@@ -708,16 +739,38 @@ export class LumaVoiceSessionManager {
     if (uniqueCalls.length === 0) return;
 
     this.diagnostics?.onToolCalls(uniqueCalls.length);
+    this.receivedAssistantContentForTurn = true;
     this.setVisualState('thinking');
     this.armThinkingTimer(true);
     const responses: { id: string; name: string; response: Record<string, unknown> }[] = [];
     for (const call of uniqueCalls) {
+      if (
+        call.name === 'confirm_pending_action' &&
+        !this.pendingAction &&
+        this.lastConfirmedMessage &&
+        this.nowFn() - this.lastConfirmedAtMs < 15_000
+      ) {
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: { status: 'already_saved', confirmation: this.lastConfirmedMessage },
+        });
+        continue;
+      }
       try {
         const output = await this.executeToolFn(
           call.name,
           call.args,
           this.getToolRuntimeContext()
         );
+        if (
+          call.name === 'confirm_pending_action' &&
+          (output.status === 'saved' || output.status === 'queued') &&
+          typeof output.confirmation === 'string'
+        ) {
+          this.lastConfirmedMessage = output.confirmation;
+          this.lastConfirmedAtMs = this.nowFn();
+        }
         responses.push({ id: call.id, name: call.name, response: output });
       } catch (error: unknown) {
         responses.push({
@@ -761,6 +814,9 @@ export class LumaVoiceSessionManager {
     this.muted = muted;
     this.audioInput.setMuted(muted);
     if (muted) {
+      if (this.vadGate.isSpeechActive()) {
+        this.liveClient.sendAudioStreamEnd?.();
+      }
       this.vadGate.reset();
       this.callbacks?.onInputLevel(0);
       if (this.visualState === 'user_speaking') {
@@ -768,6 +824,30 @@ export class LumaVoiceSessionManager {
       }
     }
     this.callbacks?.onSnapshot({ muted });
+  }
+
+  private async tryResolvePendingVoiceIntent(transcript: string): Promise<boolean> {
+    if (!this.pendingAction || this.confirmingPending) {
+      return false;
+    }
+    const intent = matchVoiceConfirmationIntent(transcript);
+    if (!intent) {
+      return false;
+    }
+    if (intent === 'cancel') {
+      this.inputTranscriptBuffer = '';
+      this.awaitingAssistantReply = false;
+      this.receivedAssistantContentForTurn = true;
+      this.clearThinkingTimer();
+      this.cancelPendingActionFromUi();
+      return true;
+    }
+    this.inputTranscriptBuffer = '';
+    this.awaitingAssistantReply = false;
+    this.receivedAssistantContentForTurn = true;
+    this.clearThinkingTimer();
+    await this.confirmPendingActionFromUi();
+    return true;
   }
 
   async confirmPendingActionFromUi(): Promise<void> {
@@ -778,6 +858,9 @@ export class LumaVoiceSessionManager {
     try {
       const outcome = await this.persistPendingFn(this.getToolRuntimeContext());
       if (outcome.ok) {
+        this.pendingAction = null;
+        this.lastConfirmedMessage = outcome.message;
+        this.lastConfirmedAtMs = this.nowFn();
         // Show persisted confirmation locally without spending an extra Gemini turn.
         this.callbacks?.onSnapshot({
           pendingAction: null,
@@ -800,7 +883,7 @@ export class LumaVoiceSessionManager {
     // Acknowledge locally without spending an extra Gemini turn.
     this.callbacks?.onSnapshot({
       pendingAction: null,
-      lumaTranscript: 'Cancelled — nothing was added.',
+      lumaTranscript: 'Cancelled — nothing was changed.',
     });
     if (this.running) {
       this.setVisualState('listening');

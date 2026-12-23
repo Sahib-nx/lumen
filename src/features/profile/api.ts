@@ -11,6 +11,10 @@ import {
 import { useAuthStore } from '@/features/auth/authStore';
 import { isValidDayKey } from '@/features/budgets/budgetMath';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
+import {
+  setDocWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
 import { appStorage } from '@/lib/storage';
 import { getDayKey, getMonthKey } from '@/lib/utils/date';
 import type { AccountBalances, CurrencyCode, UserProfile } from '@/types/finance';
@@ -287,6 +291,37 @@ export function saveUserBalances(
     },
     { merge: true }
   ).catch(() => undefined);
+}
+
+export async function saveUserBalancesAsync(
+  bankMinor: number,
+  cashMinor: number,
+  existingSetAt?: Timestamp | null
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    throw new Error('You must be signed in to update balances.');
+  }
+  const roundedBank = Math.round(bankMinor);
+  const roundedCash = Math.round(cashMinor);
+  if (!Number.isFinite(roundedBank) || !Number.isFinite(roundedCash)) {
+    throw new Error('Invalid balance amount.');
+  }
+  const resolvedSetAt = existingSetAt ?? getActiveBalancesSetAt(uid) ?? Timestamp.now();
+  const status = await setDocWithStatus(
+    doc(firestore, 'users', uid),
+    {
+      balances: {
+        bank: roundedBank,
+        cash: roundedCash,
+      },
+      balancesSetAt: resolvedSetAt,
+    },
+    { merge: true }
+  );
+  activeBalancesMeta = { uid, balancesSetAt: resolvedSetAt };
+  return status;
 }
 
 /**

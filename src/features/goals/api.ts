@@ -14,6 +14,10 @@ import {
 
 import { useAuthStore } from '@/features/auth/authStore';
 import { getFirebaseServices, requireFirebaseServices } from '@/lib/firebase';
+import {
+  setDocWithStatus,
+  type FirestoreWriteStatus,
+} from '@/lib/firebase/writeStatus';
 import type { Goal } from '@/types/finance';
 
 export interface UseGoalsResult {
@@ -155,4 +159,67 @@ export function deleteGoal(goalId: string): void {
     return;
   }
   void deleteDoc(doc(firestore, 'users', uid, 'goals', goalId)).catch(() => undefined);
+}
+
+export async function saveGoalAsync(
+  input: SaveGoalInput
+): Promise<{ goalId: string; status: FirestoreWriteStatus }> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    throw new Error('You must be signed in to manage goals.');
+  }
+  const trimmedName = input.name.trim().slice(0, 60);
+  if (!trimmedName) {
+    throw new Error('Goal name is required.');
+  }
+  const target = Math.round(input.targetMinor);
+  if (target <= 0) {
+    throw new Error('Goal target must be greater than zero.');
+  }
+  const saved = Math.max(0, Math.round(input.savedMinor ?? 0));
+  const emoji = input.emoji.trim() || '🎯';
+  const ref = input.id
+    ? doc(firestore, 'users', uid, 'goals', input.id)
+    : doc(collection(firestore, 'users', uid, 'goals'));
+  const goalId = ref?.id ?? input.id ?? `goal_${Date.now()}`;
+  const status = await setDocWithStatus(
+    ref,
+    {
+      name: trimmedName,
+      emoji,
+      target,
+      saved,
+      deadline: input.deadline ? Timestamp.fromDate(input.deadline) : null,
+    },
+    { merge: true }
+  );
+  return { goalId, status };
+}
+
+export async function addGoalContributionAsync(
+  goal: Goal,
+  addMinor: number
+): Promise<FirestoreWriteStatus> {
+  const { firestore } = requireFirebaseServices();
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid) {
+    throw new Error('You must be signed in to contribute to a goal.');
+  }
+  const amount = Math.round(addMinor);
+  if (amount <= 0) {
+    throw new Error('Contribution amount must be greater than zero.');
+  }
+  const ref = doc(firestore, 'users', uid, 'goals', goal.id);
+  return setDocWithStatus(
+    ref,
+    {
+      name: goal.name,
+      emoji: goal.emoji,
+      target: goal.target,
+      saved: increment(amount),
+      deadline: goal.deadline,
+    },
+    { merge: true }
+  );
 }
