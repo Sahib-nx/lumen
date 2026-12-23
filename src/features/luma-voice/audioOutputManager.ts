@@ -9,6 +9,12 @@ import {
 const GEMINI_OUTPUT_SAMPLE_RATE = 24_000;
 const ENVELOPE_BUCKET_MS = 40;
 const END_OF_SPEECH_GRACE_MS = 320;
+/**
+ * Safety buffer added past total queued audio duration in case an Android
+ * audio stack drops the final native `onbufferended` event. Derived from
+ * actual decoded PCM duration so long responses are never cut off early.
+ */
+const NATIVE_DRAIN_SAFETY_MARGIN_MS = 2_500;
 
 interface NativeAudioBufferQueueNode {
   enqueueBuffer(buffer: unknown): string;
@@ -65,9 +71,9 @@ interface ScheduledEnvelopeSegment {
 
 /**
  * Streams 24kHz 16-bit LE mono PCM audio chunks from Gemini Live through
- * react-native-audio-api's AudioBufferQueueSourceNode with real-time RMS
- * amplitude tracking computed directly from the decoded outgoing PCM waveform
- * and instant interruption (barge-in) flush.
+ * react-native-audio-api's AudioBufferQueueSourceNode with FIFO decode order,
+ * exact native buffer-queue drain tracking via `onbufferended`, real-time RMS
+ * amplitude tracking from the outgoing PCM waveform, and instant barge-in flush.
  */
 export class AudioOutputManager {
   private context: NativeAudioContextLike | null = null;
@@ -78,10 +84,17 @@ export class AudioOutputManager {
   private enqueueEpoch = 0;
   private queuedDurationCursorMs = 0;
   private envelopeSegments: ScheduledEnvelopeSegment[] = [];
+  private pendingNativeBufferIds = new Set<string>();
+  private untrackedNativeBufferCount = 0;
   private meterTimer: ReturnType<typeof setInterval> | null = null;
   private endOfSpeechTimer: ReturnType<typeof setTimeout> | null = null;
+  private nativeDrainGuardTimer: ReturnType<typeof setTimeout> | null = null;
   private inFlightDecodes = 0;
   private decodeChain: Promise<void> = Promise.resolve();
+
+  isPlaying(): boolean {
+    return this.speaking;
+  }
 
   initialize(callbacks: AudioOutputCallbacks): void {
     this.callbacks = callbacks;
@@ -96,14 +109,34 @@ export class AudioOutputManager {
       });
       const node = ctx.createBufferQueueSource();
       node.connect(ctx.destination);
-      node.onbufferended = ({ isLastBufferInQueue }) => {
-        if (
-          isLastBufferInQueue &&
-          this.envelopeSegments.length === 0 &&
-          this.inFlightDecodes === 0
-        ) {
-          this.scheduleSpeakingEnd();
+      node.onbufferended = ({ bufferId, isLastBufferInQueue }) => {
+        const key = typeof bufferId === 'string' || typeof bufferId === 'number'
+          ? String(bufferId)
+          : '';
+        if (key && this.pendingNativeBufferIds.has(key)) {
+          this.pendingNativeBufferIds.delete(key);
+        } else if (this.untrackedNativeBufferCount > 0) {
+          this.untrackedNativeBufferCount -= 1;
+        } else if (key) {
+          // Stale bufferId from before an interrupt() flush — ignore completely.
+          return;
         }
+
+        if (isLastBufferInQueue && this.inFlightDecodes === 0) {
+          // Native queue confirmed drained: clear any remaining wall-clock estimate
+          // so the orb never lingers after hardware audio actually stops.
+          this.pendingNativeBufferIds.clear();
+          this.untrackedNativeBufferCount = 0;
+          this.envelopeSegments = [];
+          this.queuedDurationCursorMs = 0;
+          this.clearNativeDrainGuardTimer();
+          this.stopMeterLoop();
+          this.callbacks?.onPlaybackLevel(0);
+          this.scheduleSpeakingEnd();
+          return;
+        }
+
+        this.maybeScheduleSpeakingEnd();
       };
       this.context = ctx;
       this.queueNode = node;
@@ -115,10 +148,69 @@ export class AudioOutputManager {
     }
   }
 
+  private hasPendingNativeBuffers(): boolean {
+    return (
+      this.queueNode !== null &&
+      (this.pendingNativeBufferIds.size > 0 || this.untrackedNativeBufferCount > 0)
+    );
+  }
+
+  private isQueueDrained(): boolean {
+    if (this.inFlightDecodes > 0) {
+      return false;
+    }
+    if (this.queueNode !== null) {
+      // In native mode, `onbufferended` is the ground truth for whether audio
+      // is still playing — never stop early just because Date.now() caught up.
+      return !this.hasPendingNativeBuffers();
+    }
+    return this.envelopeSegments.length === 0;
+  }
+
   private clearEndOfSpeechTimer(): void {
     if (this.endOfSpeechTimer) {
       clearTimeout(this.endOfSpeechTimer);
       this.endOfSpeechTimer = null;
+    }
+  }
+
+  private clearNativeDrainGuardTimer(): void {
+    if (this.nativeDrainGuardTimer) {
+      clearTimeout(this.nativeDrainGuardTimer);
+      this.nativeDrainGuardTimer = null;
+    }
+  }
+
+  private armNativeDrainGuardTimer(): void {
+    if (!this.queueNode) {
+      return;
+    }
+    this.clearNativeDrainGuardTimer();
+    const now = Date.now();
+    const remainingMs = Math.max(0, this.queuedDurationCursorMs - now);
+    const delayMs = remainingMs + NATIVE_DRAIN_SAFETY_MARGIN_MS;
+    const epoch = this.enqueueEpoch;
+    this.nativeDrainGuardTimer = setTimeout(() => {
+      this.nativeDrainGuardTimer = null;
+      if (epoch !== this.enqueueEpoch || this.inFlightDecodes > 0) {
+        return;
+      }
+      if (this.hasPendingNativeBuffers()) {
+        // Recover cleanly only if Android dropped the final onbufferended callback
+        // well past the decoded total playback duration.
+        this.pendingNativeBufferIds.clear();
+        this.untrackedNativeBufferCount = 0;
+        this.envelopeSegments = [];
+        this.queuedDurationCursorMs = 0;
+        this.stopMeterLoop();
+        this.setSpeaking(false);
+      }
+    }, delayMs);
+  }
+
+  private maybeScheduleSpeakingEnd(): void {
+    if (this.isQueueDrained()) {
+      this.scheduleSpeakingEnd();
     }
   }
 
@@ -128,7 +220,7 @@ export class AudioOutputManager {
     }
     this.endOfSpeechTimer = setTimeout(() => {
       this.endOfSpeechTimer = null;
-      if (this.envelopeSegments.length === 0 && this.inFlightDecodes === 0) {
+      if (this.isQueueDrained()) {
         this.setSpeaking(false);
       }
     }, END_OF_SPEECH_GRACE_MS);
@@ -144,6 +236,7 @@ export class AudioOutputManager {
     this.speaking = next;
     if (!next) {
       this.clearEndOfSpeechTimer();
+      this.clearNativeDrainGuardTimer();
       this.callbacks?.onPlaybackLevel(0);
     }
     this.callbacks?.onSpeakingStateChange(next);
@@ -161,10 +254,10 @@ export class AudioOutputManager {
       const active = this.envelopeSegments[0];
       if (!active) {
         this.callbacks?.onPlaybackLevel(0);
-        if (this.inFlightDecodes === 0) {
-          this.scheduleSpeakingEnd();
-        }
         this.stopMeterLoop();
+        // Only schedule speaking end if the underlying queue is truly drained.
+        // In native mode, if hardware buffers are still playing, keep speaking=true!
+        this.maybeScheduleSpeakingEnd();
         return;
       }
       const elapsed = Math.max(0, now - active.startAtMs);
@@ -216,11 +309,13 @@ export class AudioOutputManager {
     const ctx = this.context;
     const node = this.queueNode;
     if (!ctx || !node) {
+      this.clearEndOfSpeechTimer();
       this.scheduleEnvelopeFromPcm(base64Pcm);
       return;
     }
 
     this.clearEndOfSpeechTimer();
+    this.clearNativeDrainGuardTimer();
     this.inFlightDecodes += 1;
     this.setSpeaking(true);
     this.decodeChain = this.decodeChain
@@ -233,14 +328,26 @@ export class AudioOutputManager {
           return;
         }
         await ctx.resume().catch(() => undefined);
-        node.enqueueBuffer(buffer);
+        if (epoch !== this.enqueueEpoch) {
+          return;
+        }
+        const bufferId = node.enqueueBuffer(buffer);
+        if (typeof bufferId === 'string' && bufferId.length > 0) {
+          this.pendingNativeBufferIds.add(bufferId);
+        } else {
+          this.untrackedNativeBufferCount += 1;
+        }
         this.scheduleEnvelopeFromPcm(base64Pcm);
+        this.armNativeDrainGuardTimer();
         if (!this.started) {
           node.start();
           this.started = true;
         }
       })
       .catch((error: unknown) => {
+        if (epoch !== this.enqueueEpoch) {
+          return;
+        }
         this.callbacks?.onError(
           error instanceof Error ? error.message : 'Audio playback decode error.'
         );
@@ -248,9 +355,7 @@ export class AudioOutputManager {
       .finally(() => {
         if (epoch === this.enqueueEpoch) {
           this.inFlightDecodes = Math.max(0, this.inFlightDecodes - 1);
-          if (this.inFlightDecodes === 0 && this.envelopeSegments.length === 0) {
-            this.scheduleSpeakingEnd();
-          }
+          this.maybeScheduleSpeakingEnd();
         }
       });
   }
@@ -259,9 +364,12 @@ export class AudioOutputManager {
   interrupt(): void {
     this.enqueueEpoch += 1;
     this.inFlightDecodes = 0;
+    this.pendingNativeBufferIds.clear();
+    this.untrackedNativeBufferCount = 0;
     this.envelopeSegments = [];
     this.queuedDurationCursorMs = 0;
     this.clearEndOfSpeechTimer();
+    this.clearNativeDrainGuardTimer();
     this.stopMeterLoop();
     this.setSpeaking(false);
     try {

@@ -131,6 +131,7 @@ export interface GeminiLiveCallbacks {
   onInputTranscript: (text: string) => void;
   onOutputTranscript: (text: string) => void;
   onInterrupted: () => void;
+  onGenerationComplete?: () => void;
   onTurnComplete: () => void;
   onToolCall: (calls: { id: string; name: string; args?: Record<string, unknown> }[]) => void;
   onUsageMetadata?: (usage: GeminiLiveUsageMetadata) => void;
@@ -147,6 +148,8 @@ export interface GeminiLiveConnectParams {
   systemInstruction: string;
   tools: readonly GeminiFunctionDeclaration[];
   callbacks: GeminiLiveCallbacks;
+  /** Returns true while Luma is still playing queued speech or awaiting turn completion. */
+  isPlaybackActive?: () => boolean;
   WebSocketImpl?: typeof WebSocket;
   connectTimeoutMs?: number;
   idleTimeoutMs?: number;
@@ -157,8 +160,11 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const ERROR_CLOSE_GRACE_MS = 1_500;
 /** Close idle Live sessions promptly (~28s without speech or assistant output). */
 export const DEFAULT_LIVE_IDLE_TIMEOUT_MS = 28_000;
-/** Caps runaway spoken responses while leaving headroom for native audio + thoughts. */
-export const DEFAULT_LIVE_MAX_OUTPUT_TOKENS = 512;
+/**
+ * Caps runaway spoken responses while leaving enough headroom for longer
+ * multi-step explanations (e.g. budget carryover math + native audio thoughts).
+ */
+export const DEFAULT_LIVE_MAX_OUTPUT_TOKENS = 1024;
 
 export const LIVE_QUOTA_COOLDOWN_BASE_MS = 30_000;
 export const LIVE_QUOTA_COOLDOWN_MAX_MS = 120_000;
@@ -442,6 +448,7 @@ export class GeminiLiveClient {
   private errorGraceTimer: ReturnType<typeof setTimeout> | null = null;
   private turnCompleteEmittedForTurn = false;
   private idleTimeoutMs = DEFAULT_LIVE_IDLE_TIMEOUT_MS;
+  private isPlaybackActiveFn: () => boolean = () => false;
 
   isConnected(): boolean {
     return this.ws !== null && this.setupDone;
@@ -475,6 +482,11 @@ export class GeminiLiveClient {
     }
     this.idleTimer = setTimeout(() => {
       if (!this.closedByClient && this.ws) {
+        // Never kill an active WebSocket while Luma is still speaking a long answer.
+        if (this.isPlaybackActiveFn()) {
+          this.resetIdleTimer();
+          return;
+        }
         this.emitErrorOnce(
           new GeminiLiveError('timeout', 'Live session closed after inactivity.')
         );
@@ -497,6 +509,7 @@ export class GeminiLiveClient {
     this.errorEmitted = false;
     this.lastTransportError = null;
     this.callbacks = params.callbacks;
+    this.isPlaybackActiveFn = params.isPlaybackActive ?? (() => false);
 
     const url = buildGeminiLiveWsUrl({
       apiKey: params.apiKey,
@@ -734,6 +747,9 @@ export class GeminiLiveClient {
         this.turnCompleteEmittedForTurn = false;
         this.callbacks?.onOutputTranscript(part.text);
       }
+    }
+    if (content.generationComplete) {
+      this.callbacks?.onGenerationComplete?.();
     }
     if (content.turnComplete || content.generationComplete) {
       if (!this.turnCompleteEmittedForTurn) {

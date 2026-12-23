@@ -164,10 +164,12 @@ export class LumaVoiceSessionManager {
   private running = false;
   private muted = false;
   private isSpeakingOut = false;
+  private assistantTurnInProgress = false;
   private echoSuppressedUntilMs = 0;
   private visualState: LumaVisualState = 'idle';
   private interruptedTimer: ReturnType<typeof setTimeout> | null = null;
   private thinkingTimer: ReturnType<typeof setTimeout> | null = null;
+  private interChunkWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private outputTurnEnded = false;
   private outputTranscriptBuffer = '';
   private inputTranscriptBuffer = '';
@@ -216,6 +218,44 @@ export class LumaVoiceSessionManager {
     if (this.thinkingTimer) {
       clearTimeout(this.thinkingTimer);
       this.thinkingTimer = null;
+    }
+  }
+
+  private clearInterChunkWaitTimer(): void {
+    if (this.interChunkWaitTimer) {
+      clearTimeout(this.interChunkWaitTimer);
+      this.interChunkWaitTimer = null;
+    }
+  }
+
+  /**
+   * Safety guard for the rare case where playback drains between chunks and
+   * Gemini neither sends another audio chunk nor sends `turnComplete`.
+   */
+  private armInterChunkWaitTimer(): void {
+    this.clearInterChunkWaitTimer();
+    this.interChunkWaitTimer = setTimeout(() => {
+      this.interChunkWaitTimer = null;
+      if (!this.running || this.isSpeakingOut || !this.assistantTurnInProgress) {
+        return;
+      }
+      this.assistantTurnInProgress = false;
+      this.echoSuppressedUntilMs = this.nowFn() + ECHO_TAIL_COOLDOWN_MS;
+      this.maybeFinishAssistantTurn();
+    }, this.thinkingTimeoutMs);
+  }
+
+  private maybeFinishAssistantTurn(): void {
+    if (!this.running || this.visualState === 'error') {
+      return;
+    }
+    if (this.isSpeakingOut || this.assistantTurnInProgress) {
+      return;
+    }
+    this.clearInterChunkWaitTimer();
+    this.outputTurnEnded = true;
+    if (this.visualState === 'luma_speaking' || this.visualState === 'thinking') {
+      this.setVisualState('listening');
     }
   }
 
@@ -308,6 +348,7 @@ export class LumaVoiceSessionManager {
     this.running = true;
     this.muted = false;
     this.isSpeakingOut = false;
+    this.assistantTurnInProgress = false;
     this.echoSuppressedUntilMs = 0;
     this.outputTurnEnded = false;
     this.outputTranscriptBuffer = '';
@@ -320,6 +361,7 @@ export class LumaVoiceSessionManager {
     this.handledToolCallIds.clear();
     this.vadGate.reset();
     this.clearThinkingTimer();
+    this.clearInterChunkWaitTimer();
     this.diagnostics = new LumaLiveDiagnosticsCollector(
       this.persistDiagnosticFn,
       `luma_live_${this.nowFn()}_${(this.diagnosticSessionCounter += 1)}`,
@@ -391,20 +433,29 @@ export class LumaVoiceSessionManager {
           const wasSpeaking = this.isSpeakingOut;
           this.isSpeakingOut = speaking;
           if (speaking) {
+            this.clearInterChunkWaitTimer();
             this.echoSuppressedUntilMs = Number.MAX_SAFE_INTEGER;
             this.vadGate.reset();
             this.callbacks?.onInputLevel(0);
-          } else if (wasSpeaking) {
-            this.echoSuppressedUntilMs = this.nowFn() + ECHO_TAIL_COOLDOWN_MS;
+            if (this.running && this.visualState !== 'error') {
+              this.setVisualState('luma_speaking');
+            }
+            return;
           }
           if (!this.running || this.visualState === 'error') {
             return;
           }
-          if (speaking) {
-            this.setVisualState('luma_speaking');
-          } else if (this.visualState === 'luma_speaking') {
-            this.setVisualState('listening');
+          if (this.assistantTurnInProgress) {
+            // Audio drained momentarily between delayed chunks of the same response.
+            // Keep mic echo-suppressed and stay in `luma_speaking` until turnComplete.
+            this.echoSuppressedUntilMs = Number.MAX_SAFE_INTEGER;
+            this.armInterChunkWaitTimer();
+            return;
           }
+          if (wasSpeaking) {
+            this.echoSuppressedUntilMs = this.nowFn() + ECHO_TAIL_COOLDOWN_MS;
+          }
+          this.maybeFinishAssistantTurn();
         },
         onError: (msg) => {
           this.handleError('unknown', msg);
@@ -478,6 +529,7 @@ export class LumaVoiceSessionManager {
       voiceName: params.voiceName,
       systemInstruction,
       tools: LUMA_LIVE_TOOL_DECLARATIONS,
+      isPlaybackActive: () => this.isSpeakingOut || this.assistantTurnInProgress,
       callbacks: {
         onSetupComplete: () => {
           if (!this.running) return;
@@ -489,6 +541,8 @@ export class LumaVoiceSessionManager {
           this.diagnostics?.onSetupComplete();
           void this.startMicCapture();
           // Local greeting only — avoids spending a Gemini model turn on every connect.
+          this.assistantTurnInProgress = false;
+          this.clearInterChunkWaitTimer();
           this.outputTurnEnded = true;
           this.outputTranscriptBuffer = '';
           if (isReconnect) {
@@ -504,9 +558,11 @@ export class LumaVoiceSessionManager {
         onAudioChunk24k: (chunk) => {
           if (!this.running) return;
           this.clearThinkingTimer();
+          this.clearInterChunkWaitTimer();
+          this.assistantTurnInProgress = true;
           this.receivedAssistantContentForTurn = true;
           this.awaitingAssistantReply = false;
-          if (this.outputTurnEnded) {
+          if (this.outputTurnEnded && !this.isSpeakingOut) {
             this.outputTurnEnded = false;
             this.outputTranscriptBuffer = '';
           }
@@ -527,9 +583,11 @@ export class LumaVoiceSessionManager {
         },
         onOutputTranscript: (text) => {
           this.clearThinkingTimer();
+          this.clearInterChunkWaitTimer();
+          this.assistantTurnInProgress = true;
           this.receivedAssistantContentForTurn = true;
           this.awaitingAssistantReply = false;
-          if (this.outputTurnEnded) {
+          if (this.outputTurnEnded && !this.isSpeakingOut) {
             this.outputTurnEnded = false;
             this.outputTranscriptBuffer = '';
           }
@@ -541,6 +599,7 @@ export class LumaVoiceSessionManager {
         },
         onTurnComplete: () => {
           this.clearThinkingTimer();
+          this.clearInterChunkWaitTimer();
           const userLine = this.inputTranscriptBuffer.trim();
           const assistantLine = this.outputTranscriptBuffer.trim();
           const expectedEmptyReply =
@@ -557,7 +616,7 @@ export class LumaVoiceSessionManager {
             this.recentTranscriptNotes = this.recentTranscriptNotes.slice(-6);
           }
           this.inputTranscriptBuffer = '';
-          this.outputTurnEnded = true;
+          this.assistantTurnInProgress = false;
           this.awaitingUserTurn = true;
           this.awaitingAssistantReply = false;
           this.receivedAssistantContentForTurn = false;
@@ -567,9 +626,16 @@ export class LumaVoiceSessionManager {
               lumaTranscript: "Didn't catch a response — please say that again.",
             });
           }
-          if (!this.isSpeakingOut && this.running && this.visualState !== 'error') {
-            this.setVisualState('listening');
+          if (this.isSpeakingOut) {
+            // Audio is still playing: keep outputTranscript intact, keep mic echo-suppressed,
+            // and wait for AudioOutputManager's drain callback to return to listening.
+            this.echoSuppressedUntilMs = Number.MAX_SAFE_INTEGER;
+            return;
           }
+          if (this.echoSuppressedUntilMs === Number.MAX_SAFE_INTEGER) {
+            this.echoSuppressedUntilMs = this.nowFn() + ECHO_TAIL_COOLDOWN_MS;
+          }
+          this.maybeFinishAssistantTurn();
         },
         onToolCall: (calls) => {
           void this.handleToolCalls(calls);
@@ -618,6 +684,8 @@ export class LumaVoiceSessionManager {
 
     // Safely close failed socket and discard buffered audio — never replay audio or duplicate actions.
     this.clearThinkingTimer();
+    this.clearInterChunkWaitTimer();
+    this.assistantTurnInProgress = false;
     this.vadGate.reset();
     this.audioOutput.interrupt();
     void this.audioInput.stop();
@@ -668,8 +736,13 @@ export class LumaVoiceSessionManager {
           }
           const nowMs = this.nowFn();
           // Half-duplex speaker echo guard: prevent Luma's own speaker output
+          // (including brief gaps between delayed chunks of the same turn)
           // from feeding back into Gemini Live and triggering self-interruption.
-          if (this.isSpeakingOut || nowMs < this.echoSuppressedUntilMs) {
+          if (
+            this.isSpeakingOut ||
+            this.assistantTurnInProgress ||
+            nowMs < this.echoSuppressedUntilMs
+          ) {
             this.vadGate.reset();
             this.callbacks?.onInputLevel(0);
             return;
@@ -710,7 +783,10 @@ export class LumaVoiceSessionManager {
         },
         onLevel: (level) => {
           const suppressed =
-            this.muted || this.isSpeakingOut || this.nowFn() < this.echoSuppressedUntilMs;
+            this.muted ||
+            this.isSpeakingOut ||
+            this.assistantTurnInProgress ||
+            this.nowFn() < this.echoSuppressedUntilMs;
           this.callbacks?.onInputLevel(suppressed ? 0 : level);
         },
         onError: (msg) => {
@@ -793,12 +869,15 @@ export class LumaVoiceSessionManager {
 
   /** Immediately halts Luma's playback and transitions cleanly back to listening. */
   handleBargeIn(): void {
+    this.clearInterChunkWaitTimer();
+    this.assistantTurnInProgress = false;
     this.isSpeakingOut = false;
     this.echoSuppressedUntilMs = 0;
     this.vadGate.reset();
     this.audioOutput.interrupt();
     this.callbacks?.onOutputLevel(0);
     this.outputTranscriptBuffer = '';
+    this.outputTurnEnded = true;
     this.setVisualState('interrupted');
     if (this.interruptedTimer) {
       clearTimeout(this.interruptedTimer);
@@ -896,6 +975,8 @@ export class LumaVoiceSessionManager {
     }
     this.running = false;
     this.clearThinkingTimer();
+    this.clearInterChunkWaitTimer();
+    this.assistantTurnInProgress = false;
     this.vadGate.reset();
     this.visualState = 'error';
     this.audioOutput.interrupt();
@@ -922,6 +1003,7 @@ export class LumaVoiceSessionManager {
   async stop(): Promise<void> {
     this.running = false;
     this.clearThinkingTimer();
+    this.clearInterChunkWaitTimer();
     this.vadGate.reset();
     if (this.interruptedTimer) {
       clearTimeout(this.interruptedTimer);
@@ -947,6 +1029,7 @@ export class LumaVoiceSessionManager {
     this.failoverInProgress = false;
     this.recentTranscriptNotes = [];
     this.isSpeakingOut = false;
+    this.assistantTurnInProgress = false;
     this.echoSuppressedUntilMs = 0;
     this.outputTurnEnded = false;
     this.handledToolCallIds.clear();
