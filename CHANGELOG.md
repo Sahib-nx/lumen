@@ -1,3 +1,9 @@
+## [1.11.0](https://github.com/Sahib-nx/lumen/compare/v1.10.0...v1.11.0) (2026-12-23)
+
+### Features
+
+* complete lumen voice optimization and gemini multi-key fallback ([36bbdae](https://github.com/Sahib-nx/lumen/commit/36bbdaec787e1709fc2af976dafb5b01e21576cd))
+
 ## [1.10.0](https://github.com/Sahib-nx/lumen/compare/v1.9.0...v1.10.0) (2026-12-21)
 
 ### Features
